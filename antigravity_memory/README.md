@@ -9,14 +9,19 @@
 ## 当前项目总览（持续更新）
 
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
-- **当前阶段**：项目初始化 & 协作规范建立。
-- **代码仓库状态**：尚无业务代码（仅含 `LICENSE` 和本记忆目录），待确认技术栈及抖音小站 SDK/CLI 接入方式。
+- **当前阶段**：已调研明确抖音小站官方开发流程、CLI 入口与技术约束（必须用 Canvas 2D / Three.js，纯 DOM 不支持），待用户确认是否立即安装官方 CLI。
+- **官方关键入口**：
+  - 抖音小站门户：`https://creator.douyin.com/doubridge`
+  - 官方创作指引：`https://creator.douyin.com/doubridge/portal/guide`
+  - 官方 CLI 安装指南：`https://creator.douyin.com/doubridge/interact_bridge_cli/install.md`
+- **代码仓库状态**：尚无业务代码（仅含 `LICENSE` 和本记忆目录）。
 - **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`。
 
 ### 待确认事项
-- [ ] 是否已获取抖音小站官方 SDK / CLI 或开发文档
-- [ ] 选定前端/游戏技术栈（如 Vite + TS + Canvas、React + Tailwind、Phaser/PixiJS/Three.js）
-- [ ] 确定第一款竖屏互动小游戏的玩法与设计方案
+- [x] 明确抖音小站正常开发与发布流程（无需单独申请 SDK，官方提供公开 CLI + Skill；只需申请账号的抖音小站体验/投稿资格）
+- [ ] 确认用户是否已开通抖音小站投稿资格（可登录 `https://creator.douyin.com/doubridge` 检查）
+- [ ] 在云端环境安装抖音小站官方 CLI（`interact_bridge_cli`）并配置环境持久化
+- [ ] 确定第一款竖屏互动小游戏的玩法与设计方案（基于 Canvas 2D 或 Three.js）
 - [x] 每次本地 `git commit` 后同步 `git push` 到远程仓库 `origin/main`
 
 ---
@@ -51,3 +56,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | --- | --- | --- | --- |
 | Round 001 | 2026-12-31 | [2026-12-31_round-001_env-check-and-memory-init.md](./2026-12-31_round-001_env-check-and-memory-init.md) | 检查仓库环境、明确抖音小站方向、初始化 `antigravity_memory/` 协作记忆库 |
 | Round 002 | 2026-12-31 | [2026-12-31_round-002_push-to-github.md](./2026-12-31_round-002_push-to-github.md) | 确认并推送 `antigravity_memory/` 至 GitHub 远程仓库 `origin/main`，明确后续每轮自动 push |
+| Round 003 | 2026-12-31 | [2026-12-31_round-003_douyin-xiaozhan-workflow-research.md](./2026-12-31_round-003_douyin-xiaozhan-workflow-research.md) | 调研抖音小站官方创作指引、CLI 安装入口、账号资格申请流程与核心技术避坑点 |
