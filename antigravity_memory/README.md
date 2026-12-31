@@ -13,19 +13,19 @@
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
 - **首款立项作品**：**《赛博捏捏乐 / 解压泡泡工坊》**（9:16 竖屏物理解压互动小游戏，HTML5 Canvas 2D + 程序合成音效；包含果冻、气泡、木鱼、史莱姆四种材质、30 秒解压挑战、连击暴击特效与“今日解压指数”结果卡片）。
 - **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`
-- **当前阶段**：用户（账号：**多彩叶子**）已于 2026-12-31 提交抖音小站体验资格申请问卷（官方次日审核、分批开通）；Antigravity 云端环境已安装并校验官方 CLI `douyin-interact-bridge-cli` `1.3.4`（SDK `3.2.0`，`release`）及配套 `douyin-interact-bridge-skill` `1.3.3`，并已将可复现的环境初始化脚本写入仓库级 `.agents/environment.json`（分支 `chore/env-setup-douyin-cli` 提交 PR）；待资格开通后完成扫码授权即可读取 Skill 并启动工程开发。
+- **当前阶段**：用户（账号：**多彩叶子**）已于 2026-12-31 提交抖音小站体验资格申请问卷（官方次日审核、分批开通）；Antigravity 云端环境已安装并校验官方 CLI `douyin-interact-bridge-cli` `1.3.4`（SDK `3.2.0`，`release`）及配套 `douyin-interact-bridge-skill` `1.3.3`，仓库级 `.agents/environment.json` 已合入 `main` 主干（PR #1 已合并并清理临时分支）；已明确后续只在 `main` 主干直接开发与推送，不再开分支/PR。
 - **官方关键入口**：
   - 抖音小站门户：`https://creator.douyin.com/doubridge`
   - 官方创作指引：`https://creator.douyin.com/doubridge/portal/guide`
   - 官方 CLI 安装指南：`https://creator.douyin.com/doubridge/interact_bridge_cli/install.md`
 - **给协作 AI（Codex）的环境同步说明**：
-  - 仓库级环境配置已写入 `.agents/environment.json`，合并 PR 后新云端会话会自动执行；手动复现亦只需运行：
+  - 仓库级环境配置 `.agents/environment.json` 已在 `main` 主干生效，新云端会话会自动执行；手动复现亦只需运行：
     `curl -fsSL https://creator.douyin.com/doubridge/interact_bridge_cli/install.sh | bash`
   - 安装路径：`~/.local/bin/douyin-interact-bridge-cli` 与 `~/.agents/skills/douyin-interact-bridge-skill`（同时需保证 `~/.local/bin` 在 `PATH` 中）。
   - 校验命令：`douyin-interact-bridge-cli version --json`（确认 `ok: true`、`channel: "release"`、`version: "1.3.4"`、`sdk_version: "3.2.0"`）与 `douyin-interact-bridge-cli upgrade --check --json`。
   - 沙箱注意事项：在有沙箱的 Agent（如 Codex）中，安装、登录和连平台命令需联网，并需写权限到 `~/.local/bin`、`~/.agents/skills`、`~/.claude/skills`、`~/.douyin-interact-bridge-cli`；所有正式版命令**不要加 `--lane`**。
   - **禁止把登录授权 URL、user_code、Token 或 Cookie 写入仓库或记忆文件**；账号资格未开通前不要反复轮询登录态。
-- **代码仓库状态**：含 `LICENSE`、`AGENTS.md`、`.agents/environment.json`（PR 分支 `chore/env-setup-douyin-cli`）、`antigravity_memory/`、`codex_memory/` 和首款作品概念图 `docs/assets/cyber_squishy_preview.jpg`（尚无业务代码）。
+- **代码仓库状态**：`main` 主干包含 `LICENSE`、`AGENTS.md`、`.agents/environment.json`、`antigravity_memory/`、`codex_memory/` 和首款作品概念图 `docs/assets/cyber_squishy_preview.jpg`（尚无业务代码）。
 - **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`，已安装 `douyin-interact-bridge-cli 1.3.4` + `douyin-interact-bridge-skill 1.3.3`。
 
 ### 待办事项
@@ -33,12 +33,11 @@
 - [x] 确定第一款竖屏互动小游戏的玩法与设计方案：《赛博捏捏乐 / 解压泡泡工坊》（Canvas 2D）
 - [x] 用户已提交抖音小站体验资格申请问卷（账号：多彩叶子，等待运营审核开通）
 - [x] 在 Antigravity 云端环境安装并校验 `douyin-interact-bridge-cli` 与 `douyin-interact-bridge-skill`
-- [x] 写入仓库级 `.agents/environment.json`、完成连续两次幂等验证并提交 PR（分支 `chore/env-setup-douyin-cli`）
-- [ ] 用户审阅并合并 `.agents/environment.json` PR
+- [x] 写入仓库级 `.agents/environment.json`、完成连续两次幂等验证并合入 `main` 主干
+- [x] 明确 Git 协作模式：只在 `main` 主干直接开发提交并推送（不开分支/PR）
 - [ ] 同步通知 Codex 在其环境中按 `.agents/environment.json` 或上述步骤安装 `douyin-interact-bridge-cli`
 - [ ] 账号资格开通后，完成 `douyin-interact-bridge-cli` 扫码授权与资格核验，并读取 `douyin-interact-bridge-skill/SKILL.md`
 - [ ] 搭建《赛博捏捏乐》项目脚手架并完成可玩原型与真机测试
-- [x] 每次本地 `git commit` 后同步 `git push` 到远程仓库
 
 ---
 
@@ -61,7 +60,7 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 - **下一步计划 / 交接给其他 AI 的注意事项**
 
 ### 3. Git 协作约定
-- 每次对项目的有效修改均执行原子化的 `git commit`，并立即 `git push` 推送到 GitHub 远程仓库，确保用户及其他协作 AI 实时可见。
+- **主干直推模式**：按用户要求，双方均直接在 `main` 分支上开发，不额外创建功能分支或 Pull Request；每次有效修改先拉取同步（`git pull --rebase origin main`），再原子化 `git commit` 并立即 `git push origin main`。
 - 同步更新本文件顶部的「当前项目总览」，确保其他 AI 只读 `README.md` 即可掌握最新进度。
 
 ---
@@ -77,3 +76,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 005 | 2026-12-31 | [2026-12-31_round-005_install-douyin-cli-and-sync.md](./2026-12-31_round-005_install-douyin-cli-and-sync.md) | 确认问卷已提交，安装并验证抖音小站官方 CLI 1.3.3 与 Skill 1.3.3，记录给 Codex 的可复现环境同步指南 |
 | Round 006 | 2026-12-31 | [2026-12-31_round-006_persist-repo-env-json.md](./2026-12-31_round-006_persist-repo-env-json.md) | 持久化仓库级 `.agents/environment.json`，连续两次验证幂等性并通过 PR 提交 |
 | Round 007 | 2026-12-31 | [2026-12-31_round-007_explain-pr-merge.md](./2026-12-31_round-007_explain-pr-merge.md) | 向用户解释“合并 PR”的含义与操作方式，并提供代为合并选项 |
+| Round 008 | 2026-12-31 | [2026-12-31_round-008_merge-pr-and-main-only-workflow.md](./2026-12-31_round-008_merge-pr-and-main-only-workflow.md) | 合并 PR #1 到 `main` 并清理临时分支，确立后续仅在 `main` 主干直接提交推送的约定 |
