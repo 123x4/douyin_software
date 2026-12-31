@@ -76,3 +76,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 004 | 2026-12-31 | [2026-12-31_round-004_game-concept-and-preview.md](./2026-12-31_round-004_game-concept-and-preview.md) | 确认账号待开通，定稿首款作品《赛博捏捏乐 / 解压泡泡工坊》并生成 9:16 视觉预览图 |
 | Round 005 | 2026-12-31 | [2026-12-31_round-005_install-douyin-cli-and-sync.md](./2026-12-31_round-005_install-douyin-cli-and-sync.md) | 确认问卷已提交，安装并验证抖音小站官方 CLI 1.3.3 与 Skill 1.3.3，记录给 Codex 的可复现环境同步指南 |
 | Round 006 | 2026-12-31 | [2026-12-31_round-006_persist-repo-env-json.md](./2026-12-31_round-006_persist-repo-env-json.md) | 持久化仓库级 `.agents/environment.json`，连续两次验证幂等性并通过 PR 提交 |
+| Round 007 | 2026-12-31 | [2026-12-31_round-007_explain-pr-merge.md](./2026-12-31_round-007_explain-pr-merge.md) | 向用户解释“合并 PR”的含义与操作方式，并提供代为合并选项 |
