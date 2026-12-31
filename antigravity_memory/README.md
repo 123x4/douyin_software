@@ -102,3 +102,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 025 | 2026-12-31 | [2026-12-31_round-025_explain-browser-login-isolation.md](./2026-12-31_round-025_explain-browser-login-isolation.md) | 解答内置浏览器与个人 Chrome 登录态隔离原因，说明可不解决及 2 种免装新插件的合规处理方式 |
 | Round 026 | 2026-12-31 | [2026-12-31_round-026_chrome-remote-debugging-guidance.md](./2026-12-31_round-026_chrome-remote-debugging-guidance.md) | 说明通过已安装的 Chrome DevTools 插件（`chrome://inspect/#remote-debugging` + `--autoConnect`）合规复用个人 Chrome 登录态的步骤 |
 | Round 027 | 2026-12-31 | [2026-12-31_round-027_locate-mcp-config-file.md](./2026-12-31_round-027_locate-mcp-config-file.md) | 定位本机 Antigravity 全局 MCP 配置文件 `C:\Users\yong\.gemini\config\mcp_config.json`，提供直接点击路径与极简操作步骤 |
+| Round 028 | 2026-12-31 | [2026-12-31_round-028_write-mcp-config-and-check-node.md](./2026-12-31_round-028_write-mcp-config-and-check-node.md) | 应用户要求写入 `chrome-devtools` MCP `--autoConnect` 配置，并核实本机尚未安装 Node.js |
