@@ -96,3 +96,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 019 | 2026-12-31 | [2026-12-31_round-019_squishy-research-and-redesign-plan.md](./2026-12-31_round-019_squishy-research-and-redesign-plan.md) | 全网调研爆款电子捏捏（Taba 猫爪/脆皮/Super Slime/捏捏啵）核心解压机制，诊断 v1.0 痛点并提出重构方案供用户拍板 |
 | Round 020 | 2026-12-31 | [2026-12-31_round-020_rebuild-volumetric-squishy-engine.md](./2026-12-31_round-020_rebuild-volumetric-squishy-engine.md) | 全面重构为《治愈捏捏乐》v2.0：2.5D 高度场+位移场软体物理、4 款治愈系捏捏、隔袋捏 PVC 袋、9 组动作驱动 ASMR 与轮廓抗锯齿优化 |
 | Round 021 | 2026-12-31 | [2026-12-31_round-021_workflow-and-plugin-evaluation.md](./2026-12-31_round-021_workflow-and-plugin-evaluation.md) | 诊断与抖音爆款捏捏的 3 大核心差距，评估并推荐提升美术/3D/调试工作流的插件方案 |
+| Round 022 | 2026-12-31 | [2026-12-31_round-022_douyin-reference-breakdown.md](./2026-12-31_round-022_douyin-reference-breakdown.md) | 成功访问并拆解抖音参考视频（超薄蜡·脆皮捏捏），形成 v3.0 流体拉丝+碎蜡片超越方案并确认无需新增插件 |
