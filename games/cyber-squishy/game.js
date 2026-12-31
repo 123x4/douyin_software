@@ -54,16 +54,13 @@
       // in mobile/desktop browsers, use WebAudio AudioBuffer for <5ms zero-latency polyphony.
       this.preferHtmlAudio = typeof window.dy !== 'undefined' || typeof window.tt !== 'undefined';
 
-      const embedded = window.__EMBEDDED_AUDIO__ || {};
-      this.sources = {};
-      for (const [key, relPath] of Object.entries(SOUND_FILES)) {
-        const src = embedded[key] || relPath;
-        this.sources[key] = src;
-        if (this.preferHtmlAudio) {
+      this.sources = { ...SOUND_FILES };
+      if (this.preferHtmlAudio) {
+        for (const [key, relPath] of Object.entries(SOUND_FILES)) {
           const pool = [];
           const poolSize = key.startsWith('pop') ? 5 : 3;
           for (let i = 0; i < poolSize; i++) {
-            const a = new Audio(src);
+            const a = new Audio(relPath);
             a.preload = 'auto';
             pool.push(a);
           }
@@ -97,28 +94,13 @@
       return this.ctx;
     }
 
-    _dataUriToArrayBuffer(dataUri) {
-      const comma = dataUri.indexOf(',');
-      const b64 = comma >= 0 ? dataUri.slice(comma + 1) : dataUri;
-      const bin = atob(b64);
-      const len = bin.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-      return bytes.buffer;
-    }
-
     async _decodeAll() {
       const ac = this.ctx;
       if (!ac) return;
-      for (const [key, src] of Object.entries(this.sources)) {
+      for (const [key, relPath] of Object.entries(this.sources)) {
         try {
-          let ab;
-          if (src.startsWith('data:')) {
-            ab = this._dataUriToArrayBuffer(src);
-          } else {
-            const resp = await fetch(src);
-            ab = await resp.arrayBuffer();
-          }
+          const resp = await fetch(relPath);
+          const ab = await resp.arrayBuffer();
           // Callback-compatible decodeAudioData for older iOS Safari
           const buf = await new Promise((resolve, reject) => {
             const p = ac.decodeAudioData(ab.slice(0), resolve, reject);
@@ -128,7 +110,7 @@
         } catch (_) {
           // Fallback to HTMLAudio for this key if decode fails
           if (!this.pools[key]) {
-            const a = new Audio(src);
+            const a = new Audio(relPath);
             a.preload = 'auto';
             this.pools[key] = [a];
             this.indices[key] = 0;

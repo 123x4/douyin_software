@@ -17,9 +17,8 @@
 - **核心代码与构建产物**：
   - 游戏主源码：`games/cyber-squishy/index.html`、`games/cyber-squishy/game.js`
   - ASMR 音效资产（8 个 WAV，共 80.4 KB）：`games/cyber-squishy/assets/audio/*.wav`
-  - 单文件零依赖预览包（171.7 KB）：`games/cyber-squishy/dist/cyber_squishy_standalone.html`
   - 手机在线试玩入口（GitHub Pages）：`https://123x4.github.io/douyin_software/`（根目录 `index.html` 自动跳转至 `games/cyber-squishy/index.html`）
-  - 音效合成与打包脚本：`scripts/generate_audio.py`、`scripts/build_standalone.py`
+  - 音效合成脚本：`scripts/generate_audio.py`
 - **官方关键入口**：
   - 抖音小站门户：`https://creator.douyin.com/doubridge`
   - 官方创作指引：`https://creator.douyin.com/doubridge/portal/guide`
@@ -30,9 +29,9 @@
   - 安装路径：`~/.local/bin/douyin-interact-bridge-cli` 与 `~/.agents/skills/douyin-interact-bridge-skill`（同时需保证 `~/.local/bin` 在 `PATH` 中）。
   - 校验命令：`douyin-interact-bridge-cli version --json`（确认 `ok: true`、`channel: "release"`、`version: "1.3.4"`、`sdk_version: "3.2.0"`）与 `douyin-interact-bridge-cli upgrade --check --json`。
   - 沙箱注意事项：在有沙箱的 Agent（如 Codex）中，安装、登录和连平台命令需联网，并需写权限到 `~/.local/bin`、`~/.agents/skills`、`~/.claude/skills`、`~/.douyin-interact-bridge-cli`；所有正式版命令**不要加 `--lane`**。
-  - 重新生成音频或单文件预览包：`python3 scripts/generate_audio.py` / `python3 scripts/build_standalone.py`。
+  - 重新生成音频：`python3 scripts/generate_audio.py`。
   - **禁止把登录授权 URL、user_code、Token 或 Cookie 写入仓库或记忆文件**；账号资格未开通前不要反复轮询登录态。
-- **代码仓库状态**：`main` 主干包含 `games/cyber-squishy/`（完整可玩游戏 + 音频 + 单文件 dist）、`scripts/`、`docs/assets/cyber_squishy_preview.jpg`、`.agents/environment.json`、`AGENTS.md`、`antigravity_memory/`、`codex_memory/`。
+- **代码仓库状态**：`main` 主干包含 `index.html`、`.nojekyll`、`games/cyber-squishy/`（纯源码 + 8 个 WAV 音频）、`scripts/generate_audio.py`、`docs/assets/cyber_squishy_preview.jpg`、`.agents/environment.json`、`AGENTS.md`、`antigravity_memory/`、`codex_memory/`。
 - **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`，已安装 `douyin-interact-bridge-cli 1.3.4` + `douyin-interact-bridge-skill 1.3.3`。
 
 ### 待办事项
@@ -42,7 +41,7 @@
 - [x] 在 Antigravity 云端环境安装并校验 `douyin-interact-bridge-cli` 与 `douyin-interact-bridge-skill`
 - [x] 写入仓库级 `.agents/environment.json`、完成连续两次幂等验证并合入 `main` 主干
 - [x] 明确 Git 协作模式：只在 `main` 主干直接开发提交并推送（不开分支/PR）
-- [x] 完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、8 组 ASMR 音效合成、9:16 浏览器实测审核与单文件打包
+- [x] 完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、8 组 ASMR 音效合成、9:16 浏览器实测审核，并精简移除单文件离线打包代码
 - [ ] 同步通知 Codex 在其环境中按 `.agents/environment.json` 或上述步骤安装 `douyin-interact-bridge-cli`
 - [ ] 账号资格开通后，完成 `douyin-interact-bridge-cli` 扫码授权与资格核验，读取 `douyin-interact-bridge-skill/SKILL.md` 并完成抖音小站真机预览与投稿
 
@@ -90,3 +89,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 012 | 2026-12-31 | [2026-12-31_round-012_fix-mobile-audio-sync.md](./2026-12-31_round-012_fix-mobile-audio-sync.md) | 定位并修复手机浏览器音效延迟/漏响问题：升级双引擎音频架构（手机/网页走 WebAudio AudioBuffer 零延迟解码，抖音小站容器走 `new Audio()`） |
 | Round 013 | 2026-12-31 | [2026-12-31_round-013_explain-github-pages.md](./2026-12-31_round-013_explain-github-pages.md) | 向用户透明解释 GitHub Pages 在线试玩原理及已执行的 3 步仓库/设置操作 |
 | Round 014 | 2026-12-31 | [2026-12-31_round-014_simplify-to-online-and-douyin.md](./2026-12-31_round-014_simplify-to-online-and-douyin.md) | 确认 HTTPS 在线试玩无本地 `file://` 限制，明确化繁为简：不再维护手机本地离线打开 HTML 兼容，只聚焦 GitHub Pages 在线试玩 + 抖音小站发布 |
+| Round 015 | 2026-12-31 | [2026-12-31_round-015_remove-standalone-offline-code.md](./2026-12-31_round-015_remove-standalone-offline-code.md) | 删除单文件离线 HTML 打包产物、打包脚本及 `game.js` 中的 base64 data-URI 兼容代码，保留标准在线 WebAudio 与抖音小站 `new Audio()` 路径 |
