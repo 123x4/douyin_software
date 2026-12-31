@@ -18,6 +18,7 @@
   - 游戏主源码：`games/cyber-squishy/index.html`、`games/cyber-squishy/game.js`
   - ASMR 音效资产（8 个 WAV，共 80.4 KB）：`games/cyber-squishy/assets/audio/*.wav`
   - 单文件零依赖预览包（171.7 KB）：`games/cyber-squishy/dist/cyber_squishy_standalone.html`
+  - 手机在线试玩入口（GitHub Pages）：`https://123x4.github.io/douyin_software/`（根目录 `index.html` 自动跳转至 `games/cyber-squishy/index.html`）
   - 音效合成与打包脚本：`scripts/generate_audio.py`、`scripts/build_standalone.py`
 - **官方关键入口**：
   - 抖音小站门户：`https://creator.douyin.com/doubridge`
@@ -85,3 +86,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 008 | 2026-12-31 | [2026-12-31_round-008_merge-pr-and-main-only-workflow.md](./2026-12-31_round-008_merge-pr-and-main-only-workflow.md) | 合并 PR #1 到 `main` 并清理临时分支，确立后续仅在 `main` 主干直接提交推送的约定 |
 | Round 009 | 2026-12-31 | [2026-12-31_round-009_explain-preview-methods.md](./2026-12-31_round-009_explain-preview-methods.md) | 说明作品开发期与发布前的多种预览方式（Antigravity 内置交互预览、GitHub Pages 手机网页预览、抖音小站真机二维码与门户模拟器） |
 | Round 010 | 2026-12-31 | [2026-12-31_round-010_build-and-audit-cyber-squishy.md](./2026-12-31_round-010_build-and-audit-cyber-squishy.md) | 全网调研爆款解压玩法，一步到位完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、ASMR 音效合成、9:16 浏览器试玩审核与单文件打包推送 |
+| Round 011 | 2026-12-31 | [2026-12-31_round-011_enable-github-pages-mobile-play.md](./2026-12-31_round-011_enable-github-pages-mobile-play.md) | 添加根目录跳转页与 `.nojekyll` 并开启 GitHub Pages，实现手机浏览器直接在线试玩 |
