@@ -1,5 +1,5 @@
 /**
- * 《超薄蜡 · 脆皮捏捏工坊》 v4.0 — Pure Canvas 2D Fluid Metaball & Crisp Wax Engine
+ * 《超薄蜡 · 脆皮捏捏工坊》 v4.1 — Pure Canvas 2D Fluid Metaball & Crisp Wax Engine
  * Inspired by viral Douyin "超薄蜡脆皮捏捏" mini-games, elevated with:
  * - Warm photorealistic light-oak wooden studio board (pre-rendered offscreen)
  * - Dual-layer physics: Brittle ultra-thin wax crust + cohesive viscous fluid slime blobs
@@ -264,15 +264,6 @@
         const p = audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (_) {}
-    }
-
-    playCrack(big = false) {
-      if (big) {
-        this.play('wax_shatter_big', 0.92, rand(0.92, 1.12));
-      } else {
-        const keys = ['wax_crack_1', 'wax_crack_2', 'wax_crack_3'];
-        this.play(keys[Math.floor(Math.random() * 3)], rand(0.68, 0.94), rand(0.88, 1.18));
-      }
     }
 
     playSlime(intensity = 0.7) {
@@ -612,15 +603,15 @@
   TOYS.forEach((toy,i) => toy.num = String(i + 1).padStart(2,'0'));
 
   const WAX_LEVELS = [
-    { id: 'thin', label: '超薄', hp: 0.75, flakes: 5 },
-    { id: 'normal', label: '原厚', hp: 1.15, flakes: 7 },
-    { id: 'thick', label: '厚脆', hp: 1.65, flakes: 9 },
+    { id: 'thin', label: '超薄', hp: 0.64, flakes: 4, size: 0.85, pitch: 1.22, abrasion: 1.76 },
+    { id: 'normal', label: '双层', hp: 1.84, flakes: 6, size: 1.4, pitch: 1, abrasion: 0.32 },
+    { id: 'thick', label: '厚脆', hp: 3.3, flakes: 8, size: 2.1, pitch: 0.73, abrasion: 0.16 },
   ];
 
   const TEXTURE_MODES = [
-    { id: 'crisp', label: '纯脆', damp: 0.87, cohesion: 1.0, strandMax: 122 },
-    { id: 'soft', label: '软泥', damp: 0.83, cohesion: 1.25, strandMax: 105 },
-    { id: 'stretchy', label: '拉丝', damp: 0.90, cohesion: 0.88, strandMax: 162 },
+    { id: 'crisp', label: '纯脆', damp: 0.89, cohesion: 0.5, strandMax: 94, pull: 17, spread: 1.55, squeeze: 0.045 },
+    { id: 'soft', label: '软泥', damp: 0.79, cohesion: 2.4, strandMax: 102, pull: 34, spread: 2.04, squeeze: 0.18 },
+    { id: 'stretchy', label: '拉丝', damp: 0.91, cohesion: 1.4, strandMax: 205, pull: 36, spread: 1.7, squeeze: 0.09 },
   ];
 
   const FILL_PRESETS = [
@@ -654,9 +645,12 @@
     time: 0,
     toyIdx: 0,
     bagMode: false,
+    bagSoundAt: 0,
+    chipSoundAt: 0,
+    fillIdx: -1,
     waxIdx: 0,      // 0: 超薄, 1: 原厚, 2: 厚脆
     texIdx: 0,      // 0: 纯脆, 1: 软泥, 2: 拉丝
-    hapticsOn: true,
+    hapticsOn: typeof navigator.vibrate === 'function',
     favorites: new Set(),
     modal: null,    // null | 'gallery' | 'workshop'
     crackedRatio: 0,
@@ -682,6 +676,22 @@
   function haptic(ms = 10) {
     if (!state.hapticsOn) return;
     try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch (_) {}
+  }
+
+  function applyFill() {
+    const preset = FILL_PRESETS[state.fillIdx];
+    if (!preset) {
+      const defaults=currentToy().buildBlobs();
+      for(const b of blobs) {
+        const {cr,cg,cb}=defaults[b.id];
+        Object.assign(b,{cr,cg,cb});
+      }
+      return;
+    }
+    for (const b of blobs) {
+      const cream = b.id%4===0 ? 0.52 : 0;
+      [b.cr,b.cg,b.cb] = preset.rgb.map(c=>lerp(c,255,cream));
+    }
   }
 
   // ---------- Initialize / Reset Current Toy ----------
@@ -714,6 +724,7 @@
       maxShell: waxHp,
       cracked: false,
     }));
+    if (state.fillIdx>=0) applyFill();
     flakes = [];
     splatters = [];
     strands = [];
@@ -755,7 +766,7 @@
       const baseR = sticksToSlime ? rand(2.0, 4.8) : rand(2.6, 6.4);
       for (let k = 0; k < nVerts; k++) {
         const a = (k / nVerts) * Math.PI * 2 + rand(-0.35, 0.35);
-        const rr = baseR * rand(0.55, 1.15);
+        const rr = baseR * WAX_LEVELS[state.waxIdx].size * rand(0.55, 1.15);
         verts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
       }
       const ang = rand(0, Math.PI * 2);
@@ -865,19 +876,21 @@
       return true;
     }
     if (state.modal === 'workshop') {
+      if (hitRect(px,py,{x:56,y:468,w:128,h:34})) {
+        state.fillIdx=-1;
+        applyFill();
+        showToast('已恢复原味内馅');
+        haptic(9);
+        return true;
+      }
       // Fill color swatches
       for (let i = 0; i < FILL_PRESETS.length; i++) {
-        const sx = 64 + i * 68;
+        const sx = 77 + i * 74;
         const sy = 314;
         if (dist(px, py, sx, sy) <= 26) {
-          const [nr, ng, nb] = FILL_PRESETS[i].rgb;
-          for (const b of blobs) {
-            if (b.id % 2 === 0 || b.cracked) {
-              b.cr = lerp(b.cr, nr, 0.72);
-              b.cg = lerp(b.cg, ng, 0.72);
-              b.cb = lerp(b.cb, nb, 0.72);
-            }
-          }
+          state.fillIdx = i;
+          applyFill();
+          haptic(9);
           sfx.playSlime(0.65);
           showToast(`已调入「${FILL_PRESETS[i].name}」内馅`);
           return true;
@@ -895,7 +908,7 @@
         }
       }
       // Close button or outside
-      if (!hitRect(px, py, { x: 34, y: 200, w: W - 68, h: 310 }) || hitRect(px, py, { x: CX - 64, y: 468, w: 128, h: 34 })) {
+      if (!hitRect(px, py, { x: 34, y: 200, w: W - 68, h: 310 }) || hitRect(px, py, { x: 264, y: 468, w: 128, h: 34 })) {
         state.modal = null;
       }
       return true;
@@ -909,8 +922,22 @@
     for (const b of blobs) {
       const d = dist(x, y, b.x, b.y);
       if (d < radius + b.r * 0.65 && b.shell > 0) {
-        const dmg = (1 - d / (radius + b.r)) * (1.12 + Math.hypot(vx, vy) * 0.012) * pressure;
+        // Sliding abrades the top layer. A sustained press works through all layers.
+        const moving = vx !== 0 || vy !== 0;
+        const force = moving ? waxCfg.abrasion : 1.12;
+        const dmg = (1 - d / (radius + b.r)) * force * pressure * (state.bagMode ? 0.84 : 1);
+        const before = b.shell;
         b.shell = Math.max(0, b.shell - dmg);
+        const layers = state.waxIdx+1;
+        const remaining = Math.ceil(b.shell*layers/b.maxShell);
+        if (b.shell > 0.05 && remaining < Math.ceil(before*layers/b.maxShell)) {
+          spawnWaxFlakes(b,3,vx,vy);
+          if (state.time >= state.chipSoundAt) {
+            state.chipSoundAt = state.time+0.09;
+            sfx.play('wax_crack_2',0.65,0.9+remaining*0.15);
+            haptic(8);
+          }
+        }
         if (b.shell <= 0.05 && !b.cracked) {
           b.shell = 0;
           b.cracked = true;
@@ -929,9 +956,10 @@
     }
     if (crackedCount > 0 && state.crackCooldown <= 0) {
       state.crackCooldown = 0.075;
-      sfx.playCrack(crackedCount >= 2);
+      sfx.play(state.waxIdx===2 || crackedCount>2 ? 'wax_shatter_big' : 'wax_crack_'+(1+Math.floor(Math.random()*3)),
+        state.bagMode ? 0.58 : 0.88, waxCfg.pitch*rand(0.94,1.06));
       if (currentToy().id === 'honey_orange') sfx.play('foam_squish',0.39,rand(1.04,1.34));
-      haptic(crackedCount >= 2 ? 16 : 9);
+      haptic([8,17,32][state.waxIdx]);
     }
     return crackedCount;
   }
@@ -963,31 +991,27 @@
       if (hitRect(pt.x, pt.y, tb)) {
         if (tb.id === 'bag') {
           state.bagMode = !state.bagMode;
+          state.bagEnergy = 1;
           sfx.playBag(0.85);
-          showToast(state.bagMode ? '已装入透明自封袋' : '已取出直接揉捏');
+          showToast(state.bagMode ? '隔袋揉捏 · 碎片留在袋内' : '裸捏 · 轻划就能飞溅');
         } else if (tb.id === 'wax') {
           state.waxIdx = (state.waxIdx + 1) % WAX_LEVELS.length;
+          const extras = toppings;
           loadToy(state.toyIdx);
-          sfx.playCrack(false);
-          showToast(`蜡厚已切换：${WAX_LEVELS[state.waxIdx].label}蜡`);
+          toppings = extras.map(t => ({...t,host:blobs[t.host.id]}));
+          sfx.play('wax_crack_1',0.72,WAX_LEVELS[state.waxIdx].pitch);
+          showToast(['超薄蜡 · 轻划就碎','双层蜡 · 划开再按','厚脆蜡 · 长按逐层碎'][state.waxIdx]);
         } else if (tb.id === 'tex') {
           state.texIdx = (state.texIdx + 1) % TEXTURE_MODES.length;
-          sfx.playSlime(0.6);
-          showToast(`手感已切换：${TEXTURE_MODES[state.texIdx].label}`);
+          sfx.play(['wax_crack_3','foam_squish','slime_stretch'][state.texIdx],0.7);
+          showToast(['纯脆 · 干脆断开','软泥 · 按扁慢回弹','拉丝 · 拖出长丝'][state.texIdx]);
         } else if (tb.id === 'fill') {
-          const preset = FILL_PRESETS[Math.floor(Math.random() * FILL_PRESETS.length)];
-          const [nr, ng, nb] = preset.rgb;
-          for (const b of blobs) {
-            if (Math.random() < 0.55) {
-              b.cr = lerp(b.cr, nr, 0.7);
-              b.cg = lerp(b.cg, ng, 0.7);
-              b.cb = lerp(b.cb, nb, 0.7);
-            }
-          }
-          addToppings(TOPPING_TYPES[Math.floor(Math.random() * TOPPING_TYPES.length)].id, 8);
-          sfx.playSlime(0.7);
-          showToast(`调馅：融入「${preset.name}」+ 加料`);
+          state.modal = 'workshop';
         } else if (tb.id === 'vibe') {
+          if (typeof navigator.vibrate !== 'function') {
+            showToast('当前浏览器不支持震动');
+            return;
+          }
           state.hapticsOn = !state.hapticsOn;
           if (state.hapticsOn) haptic(12);
           showToast(state.hapticsOn ? '震动反馈已开启' : '震动反馈已关闭');
@@ -1036,6 +1060,7 @@
     }
 
     if (pt.y < PLAY_Y || pt.y > PLAY_Y+PLAY_H) return;
+    if (state.bagMode && (pt.y<174 || pt.y>576 || pt.x<38 || pt.x>412)) return;
     // Playfield interaction: crack wax & grab slime!
     canvas.setPointerCapture?.(e.pointerId);
     const grabbed = new Map();
@@ -1092,6 +1117,10 @@
     state.bagY = pt.y;
     state.bagEnergy = Math.min(1, state.bagEnergy + step * 0.025);
 
+    if (state.bagMode && step>1 && state.time>state.bagSoundAt) {
+      sfx.playBag(clamp(step/15,0.28,1));
+      state.bagSoundAt = state.time+0.13;
+    }
     // Swipe-to-chain-crack!
     let cracked = 0;
     const steps = Math.min(64,Math.ceil(step / 16));
@@ -1113,8 +1142,8 @@
       state.kneadAmount += step * 0.008;
       if (state.slimeSfxCooldown <= 0 && step > 5 && cracked === 0) {
         state.slimeSfxCooldown = 0.17;
-        sfx.playSlime(clamp(step / 20, 0.3, 1));
-        if (state.bagMode) sfx.playBag(clamp(step / 18, 0.3, 0.9));
+        if (state.texIdx === 2) sfx.playSlime(clamp(step/20,0.3,1));
+        else sfx.play(state.texIdx ? 'foam_squish' : 'silicone_press',0.54,state.texIdx ? 0.8 : 1.22);
       }
     }
   }
@@ -1123,7 +1152,7 @@
     const p = pointers.get(e.pointerId);
     if (!p) return;
     // Release snap creates curled slime tips (泥尖)!
-    if (p.grabbed.size > 0 && p.moved > 28) {
+    if (state.texIdx === 2 && p.grabbed.size > 0 && p.moved > 28) {
       let sample = null;
       for (const b of p.grabbed.keys()) { sample = b; break; }
       if (sample) {
@@ -1132,6 +1161,7 @@
         if (Math.random() < 0.45) spawnSplatter(sample.x, sample.y, sample.cr, sample.cg, sample.cb);
       }
     }
+    if (p.grabbed.size && state.texIdx===1) sfx.play('pudding_boing',0.42,0.85);
     pointers.delete(e.pointerId);
   }
 
@@ -1151,7 +1181,7 @@
 
     // 1. Pointer pulling forces (single-finger knead & two-finger stretch!)
     for (const p of pointers.values()) {
-      if (crackBlobsNear(p.x, p.y, 0, 0, 40, dt * 3.5)) {
+      if (crackBlobsNear(p.x, p.y, 0, 0, 40, dt * 3.1)) {
         for (const b of blobs) {
           const d = dist(p.x,p.y,b.x,b.y);
           if (b.cracked && d < 55 && !p.grabbed.has(b))
@@ -1162,7 +1192,7 @@
         const tx = clamp(p.x + g.ox, PLAY_X + 26, PLAY_X + PLAY_W - 26);
         const ty = clamp(p.y + g.oy, PLAY_Y + 26, PLAY_Y + PLAY_H - 26);
         const fresh = state.time-b.brokenAt < 0.22;
-        const pull = (fresh ? 4 : 20) * g.weight;
+        const pull = (fresh ? 4 : tex.pull) * g.weight * (state.bagMode ? 0.55 : 1);
         b.vx += (tx - b.x) * pull * dt * 6;
         b.vy += (ty - b.y) * pull * dt * 6;
         // Slowly relax offset so blob follows finger smoothly
@@ -1186,7 +1216,7 @@
         a.vy += (a.restY - a.y) * 38 * dt;
       } else {
         // Gentle centering gravity so slime stays lovingly on the studio table
-        const anchor = Math.max(0, 1 - state.crackedRatio * 1.4) * 32;
+        const anchor = Math.max(0, 1 - state.crackedRatio * 1.4) * [32,11,19][state.texIdx];
         a.vx += (a.restX-a.x)*anchor*dt;
         a.vy += (a.restY-a.y)*anchor*dt;
         a.vx += (PLAY_CX - a.x) * 0.45 * dt;
@@ -1237,7 +1267,7 @@
           }
 
           // Stretched elastic slime strands (泥丝)!
-          if (d > 64 && d < maxRange && strands.length < 22 && !strands.some(s => s.a === a || s.b === a)) {
+          if (state.texIdx === 2 && d > 64 && d < maxRange && strands.length < 22 && !strands.some(s => s.a === a || s.b === a)) {
             const el = (d - 52) * 0.55 * dt;
             a.vx += nx * el;
             a.vy += ny * el;
@@ -1252,14 +1282,14 @@
     state.crackedRatio = n > 0 ? crackedCount / n : 0;
 
     // 3. Integrate blobs with viscous damping & tabletop walls
-    const damp = Math.pow(tex.damp, dt * 60);
+    const damp = Math.pow(tex.damp*(state.bagMode ? 0.94 : 1), dt * 60);
     for (const b of blobs) {
       b.vx *= damp;
       b.vy *= damp;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      const pad = Math.max(32,b.r*1.15);
+      const pad = Math.max(32,b.r*1.15) + (state.bagMode && b.cracked ? 27 : 0);
       if (b.x < PLAY_X + pad) { b.x = PLAY_X + pad; b.vx *= -0.35; }
       if (b.x > PLAY_X + PLAY_W - pad) { b.x = PLAY_X + PLAY_W - pad; b.vx *= -0.35; }
       if (b.y < PLAY_Y + pad) { b.y = PLAY_Y + pad; b.vy *= -0.35; }
@@ -1279,8 +1309,15 @@
         f.vy *= Math.pow(0.84, dt * 60);
         f.rot += f.vrot * dt;
         f.vrot *= Math.pow(0.84, dt * 60);
-        f.x = clamp(f.x, PLAY_X + 10, PLAY_X + PLAY_W - 10);
-        f.y = clamp(f.y, PLAY_Y + 10, PLAY_Y + PLAY_H - 10);
+        if (state.bagMode) {
+          if (f.x<50 || f.x>400) f.vx *= -0.5;
+          if (f.y<185 || f.y>565) f.vy *= -0.5;
+          f.x = clamp(f.x,50,400);
+          f.y = clamp(f.y,185,565);
+        } else {
+          f.x = clamp(f.x, PLAY_X+10, PLAY_X+PLAY_W-10);
+          f.y = clamp(f.y, PLAY_Y+10, PLAY_Y+PLAY_H-10);
+        }
       }
     }
 
@@ -1290,6 +1327,10 @@
       const t = s.flight;
       s.x = lerp(s.fromX,s.toX,t);
       s.y = lerp(s.fromY,s.toY,t)-104*t*(1-t);
+      if (state.bagMode) {
+        s.x = clamp(s.x,54,396);
+        s.y = clamp(s.y,188,562);
+      }
       s.scale = t + 0.64*Math.sin(t*Math.PI);
     }
     for (let i = tips.length - 1; i >= 0; i--) {
@@ -1324,7 +1365,7 @@
       const gy = (b.y - PLAY_Y) * syScale;
       const age = state.time - b.brokenAt;
       const swell = b.cracked && age < 0.38 ? Math.sin(age*8.2)*0.22 : 0;
-      const gr = b.r * (1.78 + swell) * sxScale;
+      const gr = b.r * (TEXTURE_MODES[state.texIdx].spread + swell) * sxScale;
       const gr2 = gr * gr;
       const minX = Math.max(1, Math.floor(gx - gr));
       const maxX = Math.min(MW - 2, Math.ceil(gx + gr));
@@ -1464,7 +1505,7 @@
       const r = ((a.cr + b.cr) * 0.5) | 0;
       const g = ((a.cg + b.cg) * 0.5) | 0;
       const bl = ((a.cb + b.cb) * 0.5) | 0;
-      const width = 2.2 + t * 11.0;
+      const width = 2.4 + t * 14;
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -1656,13 +1697,14 @@
       if (!b.cracked) remaining.addPath(b.cell);
     }
     ctx.clip(remaining);
-    ctx.drawImage(peel,0,0,450,550);
     ctx.beginPath();
     ctx.ellipse(CX,PLAY_CY,152,143,0,0,Math.PI*2);
+    waxRim();
+    ctx.drawImage(peel,0,0,450,550);
     ctx.clip();
     for (const b of blobs) {
       if (!b.cracked && b.shell === b.maxShell) continue;
-      ctx.lineWidth = b.cracked ? 7 : 1.6;
+      ctx.lineWidth = b.cracked ? 4 + state.waxIdx*6 : 1.6;
       ctx.strokeStyle = b.cracked ? '#fff0b3' : '#ac47038c';
       ctx.stroke(b.cell);
       ctx.strokeStyle = '#8e38018a';
@@ -1728,6 +1770,7 @@
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.clip();
+    waxRim();
     if (milk || pudding) {
       const topping = ctx.createLinearGradient(-w,0,w,0);
       const shades = milk ? ['#f887a6','#ffb9ca','#fa709d','#c13465'] :
@@ -1865,49 +1908,132 @@
   function drawBagOverlay() {
     if (!state.bagMode) return;
     ctx.save();
-    const bx = 28, by = 148, bw = W - 56, bh = 446;
-    drawRoundRect(ctx, bx, by, bw, bh, 18);
-    const bg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
-    bg.addColorStop(0, 'rgba(255,255,255,0.22)');
-    bg.addColorStop(0.4, 'rgba(255,255,255,0.03)');
-    bg.addColorStop(0.8, 'rgba(235,248,255,0.14)');
-    bg.addColorStop(1, 'rgba(255,255,255,0.24)');
-    ctx.fillStyle = bg;
+    const tension = pointers.size ? 1 : state.bagEnergy;
+    const dx = clamp((state.bagX-CX)*0.05,-8,8)*tension;
+    const dy = clamp((state.bagY-PLAY_CY)*0.06,-9,9)*tension;
+    // The seams stay fixed, while the centre of each side follows the pull.
+    ctx.beginPath();
+    ctx.moveTo(38,137);
+    ctx.quadraticCurveTo(225,143,412,137);
+    ctx.lineTo(425,146);
+    ctx.quadraticCurveTo(410+dx,366,423,577);
+    ctx.lineTo(409,590);
+    ctx.quadraticCurveTo(220,580+dy,39,590);
+    ctx.lineTo(27,578);
+    ctx.quadraticCurveTo(40+dx,370,25,146);
+    ctx.closePath();
+    const film = ctx.createLinearGradient(28,200,420,460);
+    for (const [t,col] of [[0,'#d3f4ff99'],[0.12,'#ffffff29'],[0.23,'#ffffff66'],
+        [0.26,'#ffffff0d'],[0.57,'#8bafcc13'],[0.78,'#ffffff40'],[0.85,'#ffffff0d'],[1,'#a5daf085']])
+      film.addColorStop(t,col);
+    ctx.fillStyle = film;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.78)';
-    ctx.lineWidth = 2;
+    ctx.shadowColor='#2f546699';
+    ctx.shadowBlur=6;
+    ctx.shadowOffsetY=4;
+    ctx.strokeStyle='#f7ffff';
+    ctx.lineWidth=2;
     ctx.stroke();
-
-    // Zip-lock track
-    ctx.strokeStyle = 'rgba(255,255,255,0.88)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(bx + 10, by + 22);
-    ctx.lineTo(bx + bw - 10, by + 22);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(220, 88, 72, 0.45)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(bx + 10, by + 26);
-    ctx.lineTo(bx + bw - 10, by + 26);
-    ctx.stroke();
-
-    // Dynamic crinkle lines around finger
-    if (state.bagEnergy > 0.03) {
+    ctx.shadowColor='transparent';
+    ctx.clip();
+    const fold = (x,y,u,v,w,alpha) => {
+      const len=Math.hypot(u-x,v-y);
+      if (len<1) return;
+      const nx=(v-y)*w/len, ny=(x-u)*w/len;
       ctx.save();
-      drawRoundRect(ctx, bx, by, bw, bh, 18);
-      ctx.clip();
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 * state.bagEnergy})`;
-      ctx.lineWidth = 1.6;
-      for (let k = 0; k < 7; k++) {
-        const a = (k / 7) * Math.PI * 2 + 0.35;
-        const r1 = 20;
-        const r2 = 54 + state.bagEnergy * 46;
-        ctx.beginPath();
-        ctx.moveTo(state.bagX + Math.cos(a) * r1, state.bagY + Math.sin(a) * r1);
-        ctx.lineTo(state.bagX + Math.cos(a) * r2, state.bagY + Math.sin(a) * r2);
-        ctx.stroke();
+      ctx.globalAlpha=alpha*0.66;
+      const shade=ctx.createLinearGradient(x-nx,y-ny,x+nx,y+ny);
+      shade.addColorStop(0,'#32597f00');
+      shade.addColorStop(0.42,'#30557560');
+      shade.addColorStop(0.5,'#fffffff2');
+      shade.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=shade;
+      ctx.beginPath();
+      ctx.moveTo(x-nx,y-ny);
+      ctx.lineTo(x+nx,y+ny);
+      ctx.quadraticCurveTo((x+u)*0.5+nx*0.35,(y+v)*0.5+ny*0.35,u,v);
+      ctx.quadraticCurveTo((x+u)*0.5-nx*0.28,(y+v)*0.5-ny*0.28,x-nx,y-ny);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    for (const edge of [31,419]) {
+      const dir=edge===31 ? 1 : -1;
+      for (let i=0;i<9;i++) {
+        const y=180+48*i;
+        fold(edge,y,edge+dir*(38+30*Math.cos(i*4))+dx,y+60*Math.sin(i*7)+dy,12,0.8);
       }
+      fold(edge,180,edge+dir*123+dx,296+dy,16,0.7);
+      fold(edge,589,edge+dir*158+dx,453+dy,18,0.78);
+    }
+    for (const p of pointers.values()) {
+      for(let i=0;i<7;i++){
+        const a=i*2.4;
+        fold(p.x+Math.cos(a)*19,p.y+Math.sin(a)*19,p.x+Math.cos(a)*(81+i*11),
+          p.y+Math.sin(a)*(81+i*11),5+i,0.72);
+      }
+      const ring=ctx.createRadialGradient(p.x,p.y,6,p.x,p.y,40);
+      ring.addColorStop(0,'#3a45613d');
+      ring.addColorStop(0.5,'#ffffffa8');
+      ring.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=ring;
+      ctx.fillRect(p.x-40,p.y-40,80,80);
+    }
+    ctx.fillStyle='#e1f7ffae';
+    ctx.fillRect(25,137,400,37);
+    ctx.fillRect(25,575,400,16);
+    for(const [y,h,col] of [[150,2,'white'],[154,5,'#158578'],[159,2,'#c0ffeb'],[164,4,'#207066'],[169,2,'white']]){
+      ctx.fillStyle=col;
+      ctx.fillRect(25,y,400,h);
+    }
+    ctx.fillStyle='#ffffffcc';
+    for(let x=36;x<420;x+=5) ctx.fillRect(x,577,2,10);
+    drawRoundRect(ctx,342+dx,144,42,31,7);
+    ctx.fillStyle='#15584e';ctx.fill();
+    ctx.strokeStyle='#ffffff';ctx.stroke();
+    ctx.fillStyle='#a5e9d4';
+    for(let i=0;i<4;i++) ctx.fillRect(354+dx+i*5,152,2,15);
+    ctx.restore();
+  }
+
+  function waxRim() {
+    if (!state.waxIdx || state.modal==='gallery') return;
+    ctx.save();
+    ctx.lineJoin='round';
+    const coats=state.waxIdx===2 ? ['#85432188','#fff2ba','#e6a24c','#fffdf0'] : ['#92400c88','#fff4ce'];
+    for(let i=0;i<coats.length;i++){
+      ctx.lineWidth=(coats.length-i)*5;
+      ctx.strokeStyle=coats[i];
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFractures() {
+    if (!state.waxIdx) return;
+    ctx.save();
+    ctx.lineJoin='round';
+    for(const b of blobs){
+      const damage=1-b.shell/b.maxShell;
+      if (b.cracked || damage<0.09) continue;
+      const layers=Math.floor(damage*(state.waxIdx+1));
+      ctx.save();
+      ctx.translate(b.restX,b.restY);
+      ctx.rotate(b.id*1.73);
+      const size=Math.min(1,damage*1.65);
+      ctx.scale(size,size);
+      if (layers) {
+        const chip=new Path2D('M-19 -8L-7 -18L12 -13L20 3L10 17L-10 14Z');
+        ctx.fillStyle=layers===1?'#fff0bf':'#fdc567';
+        ctx.fill(chip);
+        ctx.lineWidth=3;
+        ctx.strokeStyle='#fffcde';ctx.stroke(chip);
+      }
+      const fissure=new Path2D('M-24 -15L-13 -6L-6 -8L1 1L13 3L18 11L27 13M1 1L-4 9L-1 14L-10 23M1 1L8 -9L5 -15L14 -23');
+      ctx.lineWidth=4;
+      ctx.strokeStyle='#fff4c9';ctx.stroke(fissure);
+      ctx.lineWidth=1.8;
+      ctx.strokeStyle='#673413';ctx.stroke(fissure);
       ctx.restore();
     }
     ctx.restore();
@@ -1916,13 +2042,14 @@
   function drawTouchIndicators() {
     if (pointers.size === 1) {
       const p = pointers.values().next().value;
-      const target = blobs.find(b=>!b.cracked && dist(p.x,p.y,b.x,b.y)<b.r+12);
+      const target = blobs.filter(b=>!b.cracked && dist(p.x,p.y,b.x,b.y)<b.r+12)
+        .sort((a,b)=>dist(p.x,p.y,a.x,a.y)-dist(p.x,p.y,b.x,b.y))[0];
       if (target) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(p.x,p.y,23,-Math.PI/2,Math.PI*(1.5-2*target.shell/target.maxShell));
+        ctx.arc(p.x,p.y,31,-Math.PI/2,Math.PI*(1.5-2*target.shell/target.maxShell));
         ctx.lineWidth = 3;
-        ctx.strokeStyle = '#ffffffdd';
+        ctx.shadowColor='#733608';ctx.shadowBlur=4;ctx.strokeStyle = '#ffffff';
         ctx.stroke();
         ctx.restore();
       }
@@ -2030,29 +2157,36 @@
     }
 
     // 4. Contextual Stage Whisper Prompt below the toy
-    const prompt = state.crackedRatio === 0
+    const prompt = state.crackedRatio===0 && state.waxIdx
+      ? (state.waxIdx===2 ? '按住一秒，压穿三层脆蜡' : '先划出裂纹，再按穿第二层')
+      : state.texIdx===1 ? '按扁软泥，松手看它慢慢回弹'
+      : state.texIdx===2 ? '捏开后双指拉开，试试拉长丝'
+      : state.crackedRatio === 0
       ? toy.promptIntact
       : state.crackedRatio < 0.6 && state.kneadAmount < 1.2
-        ? toy.promptCrack
-        : toy.promptMix;
+        ? '沿裂口再划一下，捏碎剩下的脆皮'
+        : '继续揉碎，切到拉丝试试双指拉伸';
     ctx.fillStyle = 'rgba(72, 48, 28, 0.84)';
     ctx.font = '600 14.5px "PingFang SC", sans-serif';
     ctx.fillText(prompt, CX, 616);
 
     // 5. Bottom 6-Button Toolbar
     const toolLabels = {
-      bag: '装袋',
+      bag: state.bagMode ? '取出' : '装袋',
       wax: WAX_LEVELS[state.waxIdx].label,
       tex: TEXTURE_MODES[state.texIdx].label,
-      fill: '调馅',
-      vibe: '震动',
-      fav: '喜欢',
+      fill: state.fillIdx<0 ? '原味' : FILL_PRESETS[state.fillIdx].name.slice(0,2),
+      vibe: !navigator.vibrate ? '不可用' : state.hapticsOn ? '开启' : '关闭',
+      fav: state.favorites.has(toy.id) ? '已收藏' : '喜欢',
+    };
+    const captions = {
+      bag:state.bagMode?'袋装':'裸捏', wax:'蜡厚', tex:'手感', fill:'调馅', vibe:'震动', fav:'收藏'
     };
     const toolActive = {
       bag: state.bagMode,
       wax: state.waxIdx !== 0,
-      tex: true,
-      fill: false,
+      tex: state.texIdx!==0,
+      fill: state.fillIdx>=0,
       vibe: state.hapticsOn,
       fav: state.favorites.has(toy.id),
     };
@@ -2063,18 +2197,28 @@
       ctx.shadowBlur = 8;
       ctx.shadowOffsetY = 2;
       drawRoundRect(ctx, tb.x, tb.y, tb.w, tb.h, 15);
-      ctx.fillStyle = act && tb.id === 'tex' ? '#fff7f0' : act ? '#ffffff' : 'rgba(251, 245, 234, 0.88)';
+      ctx.fillStyle = act ? '#effbf5' : 'rgba(251, 245, 234, 0.88)';
       ctx.fill();
       ctx.shadowColor = 'transparent';
       ctx.lineWidth = act ? 1.8 : 1;
-      ctx.strokeStyle = tb.id === 'tex' ? '#d95340' : act ? '#1f5c4d' : 'rgba(255, 255, 255, 0.7)';
+      ctx.strokeStyle = act ? '#1f5c4d' : 'rgba(255, 255, 255, 0.7)';
       ctx.stroke();
 
-      ctx.fillStyle = tb.id === 'tex' ? '#d95340' : act ? '#1f5c4d' : '#4a3524';
+      ctx.fillStyle = act ? '#1f5c4d' : '#4a3524';
       ctx.font = '700 18px sans-serif';
-      icon(tb.id, tb.x+tb.w/2, tb.y+21, tb.id==='fav' && state.favorites.has(toy.id));
+      const mid = tb.x+tb.w/2;
+      ctx.save();
+      ctx.translate(mid,tb.y+14);
+      ctx.scale(0.76,0.76);
+      if(tb.id==='fill' && state.fillIdx>=0){
+        ctx.fillStyle='rgb('+FILL_PRESETS[state.fillIdx].rgb.join(',')+')';
+        ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fill();
+      } else icon(tb.id,0,0,tb.id==='fav' && act);
+      ctx.restore();
+      ctx.font='500 10.5px sans-serif';
+      ctx.fillText(captions[tb.id],mid,tb.y+30);
       ctx.font = '700 12px "PingFang SC", sans-serif';
-      ctx.fillText(toolLabels[tb.id], tb.x + tb.w / 2, tb.y + 45);
+      ctx.fillText(toolLabels[tb.id], tb.x + tb.w / 2, tb.y + 47);
     }
 
     // 6. Bottom Nav Bar (< 上一个 | 重捏 | 下一个 -> | Sound)
@@ -2165,19 +2309,22 @@
 
       ctx.fillStyle = '#6c513a';
       ctx.font = '600 13px "PingFang SC", sans-serif';
-      ctx.fillText('点击融入流心内馅颜色', CX, 274);
+      ctx.fillText('选择内馅，捏开蜡壳就能看到', CX, 274);
 
       for (let i = 0; i < FILL_PRESETS.length; i++) {
-        const sx = 64 + i * 68;
+        const sx = 77 + i * 74;
         const sy = 314;
         const [r, g, b] = FILL_PRESETS[i].rgb;
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.beginPath();
-        ctx.arc(sx, sy, 22, 0, Math.PI * 2);
+        ctx.arc(sx,sy,22,0,Math.PI*2);
         ctx.fill();
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = i===state.fillIdx ? '#15584e' : '#ffffff';
         ctx.lineWidth = 3;
         ctx.stroke();
+        ctx.fillStyle = '#4a3524';
+        ctx.font = '600 12px sans-serif';
+        ctx.fillText(FILL_PRESETS[i].name,sx,354);
       }
 
       ctx.fillStyle = '#6c513a';
@@ -2196,12 +2343,17 @@
         ctx.fillText(`+ ${TOPPING_TYPES[i].label}`, tx + 52, ty + 23);
       }
 
-      drawRoundRect(ctx, CX - 64, 468, 128, 34, 17);
+      drawRoundRect(ctx,56,468,128,34,17);
+      ctx.fillStyle='#f2e8d8';
+      ctx.fill();
+      ctx.fillStyle='#493420';
+      ctx.fillText('恢复原味',120,490);
+      drawRoundRect(ctx,264,468,128,34,17);
       ctx.fillStyle = '#1f5c4d';
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 14px "PingFang SC", sans-serif';
-      ctx.fillText('完成', CX, 486);
+      ctx.fillText('完成', 328, 486);
     }
     ctx.restore();
   }
@@ -2212,7 +2364,7 @@
   function loop(now) {
     const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    if (!dirty && !pointers.size && !state.bagMode && !state.crackedRatio &&
+    if (!dirty && !pointers.size && state.bagEnergy===0 && !state.crackedRatio &&
         state.toastTimer <= 0 && state.squeeze < 0.001 && !blobs.some(b=>Math.abs(b.vx)+Math.abs(b.vy)>0.05)) {
       requestAnimationFrame(loop);
       return;
@@ -2231,6 +2383,11 @@
     }
     ctx.drawImage(woodCanvas, 0, 0);
 
+    ctx.save();
+    if (state.bagMode) {
+      drawRoundRect(ctx,38,174,374,402,14);
+      ctx.clip();
+    }
     // 2. Tabletop gel splatters & fallen wax shards
     if (currentToy().id === 'honey_orange') {
       ctx.save();
@@ -2244,6 +2401,17 @@
       ctx.fillRect(-172,-172,344,344);
       ctx.restore();
     }
+    drawTabletopSplatters();
+    drawWaxFlakes(false);
+
+    ctx.save();
+    const pressing = [...pointers.values()].some(p=>p.grabbed.size || blobs.some(b=>dist(p.x,p.y,b.x,b.y)<b.r+8));
+    const response = state.texIdx===1 && !pressing ? 4.5 : 16;
+    state.squeeze = lerp(state.squeeze || 0, pressing ? 1 : 0, 1-Math.exp(-dt*response));
+    ctx.translate(CX,PLAY_CY);
+    const squash = state.squeeze*TEXTURE_MODES[state.texIdx].squeeze;
+    ctx.scale(1+squash*(state.bagMode ? 0.35 : 0.66),1-squash);
+    ctx.translate(-CX,-PLAY_CY);
     ctx.save();
     if (currentToy().id === 'honey_orange' && state.crackedRatio < 0.8) {
       ctx.globalAlpha = clamp((0.8-state.crackedRatio)*3,0,1);
@@ -2252,21 +2420,12 @@
       core.addColorStop(0.66,'#ffaf21');
       core.addColorStop(0.95,'#fa7205');
       core.addColorStop(1,'#ffdf81');
-      ctx.fillStyle = core;
+      ctx.fillStyle = state.fillIdx<0 ? core : 'rgb('+FILL_PRESETS[state.fillIdx].rgb.join(',')+')';
       ctx.beginPath();
       ctx.ellipse(CX,PLAY_CY,148,139,0,0,Math.PI*2);
       ctx.fill();
     }
     ctx.restore();
-    drawTabletopSplatters();
-    drawWaxFlakes(false);
-
-    ctx.save();
-    const pressing = [...pointers.values()].some(p=>p.grabbed.size || blobs.some(b=>dist(p.x,p.y,b.x,b.y)<b.r+8));
-    state.squeeze = lerp(state.squeeze || 0, pressing ? 1 : 0, 1-Math.exp(-dt*16));
-    ctx.translate(CX,PLAY_CY);
-    ctx.scale(1+state.squeeze*0.033,1-state.squeeze*0.045);
-    ctx.translate(-CX,-PLAY_CY);
     // 3. Elastic glossy slime strands behind/between blobs
     drawElasticStrands();
 
@@ -2281,10 +2440,12 @@
     if (currentToy().id === 'honey_orange' || currentToy().id === 'milk_bars') drawPulp();
     drawPeel();
     drawIntactToyOverlays();
+    drawFractures();
     drawToppings();
     drawWaxFlakes(true);
     ctx.restore();
 
+    ctx.restore();
     // 6. Optional transparent PVC zip-bag & dual-touch dots
     drawBagOverlay();
     drawTouchIndicators();
@@ -2305,7 +2466,11 @@
       flakeCount: flakes.length,
       splatterCount: splatters.length,
       strandCount: strands.length,
+      centreShell: Number(blobs[0].shell.toFixed(2)),
+      compression: Number((state.squeeze*TEXTURE_MODES[state.texIdx].squeeze).toFixed(3)),
+      toppingCount: toppings.length,
       bagMode: state.bagMode,
+      fill: FILL_PRESETS[state.fillIdx]?.name || '原味',
       wax: WAX_LEVELS[state.waxIdx].label,
       tex: TEXTURE_MODES[state.texIdx].label,
     }),
