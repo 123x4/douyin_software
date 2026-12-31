@@ -17,7 +17,7 @@
 - [ ] 是否已获取抖音小站官方 SDK / CLI 或开发文档
 - [ ] 选定前端/游戏技术栈（如 Vite + TS + Canvas、React + Tailwind、Phaser/PixiJS/Three.js）
 - [ ] 确定第一款竖屏互动小游戏的玩法与设计方案
-- [ ] 确认每次本地 `git commit` 后是否需要同步 `git push` 到远程仓库
+- [x] 每次本地 `git commit` 后同步 `git push` 到远程仓库 `origin/main`
 
 ---
 
@@ -40,7 +40,7 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 - **下一步计划 / 交接给其他 AI 的注意事项**
 
 ### 3. Git 协作约定
-- 每次对项目的有效修改均执行一次原子化的 `git commit`，commit message 简洁明了（如 `docs(memory): ...`、`feat: ...`、`chore: ...`）。
+- 每次对项目的有效修改均执行原子化的 `git commit`，并立即 `git push origin main` 推送到 GitHub 远程仓库，确保用户及其他协作 AI 实时可见。
 - 同步更新本文件顶部的「当前项目总览」，确保其他 AI 只读 `README.md` 即可掌握最新进度。
 
 ---
@@ -50,3 +50,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | 轮次 | 日期 | 文件 | 摘要 |
 | --- | --- | --- | --- |
 | Round 001 | 2026-12-31 | [2026-12-31_round-001_env-check-and-memory-init.md](./2026-12-31_round-001_env-check-and-memory-init.md) | 检查仓库环境、明确抖音小站方向、初始化 `antigravity_memory/` 协作记忆库 |
+| Round 002 | 2026-12-31 | [2026-12-31_round-002_push-to-github.md](./2026-12-31_round-002_push-to-github.md) | 确认并推送 `antigravity_memory/` 至 GitHub 远程仓库 `origin/main`，明确后续每轮自动 push |
