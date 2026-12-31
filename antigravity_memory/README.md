@@ -98,3 +98,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 021 | 2026-12-31 | [2026-12-31_round-021_workflow-and-plugin-evaluation.md](./2026-12-31_round-021_workflow-and-plugin-evaluation.md) | 诊断与抖音爆款捏捏的 3 大核心差距，评估并推荐提升美术/3D/调试工作流的插件方案 |
 | Round 022 | 2026-12-31 | [2026-12-31_round-022_douyin-reference-breakdown.md](./2026-12-31_round-022_douyin-reference-breakdown.md) | 成功访问并拆解抖音参考视频（超薄蜡·脆皮捏捏），形成 v3.0 流体拉丝+碎蜡片超越方案并确认无需新增插件 |
 | Round 023 | 2026-12-31 | [2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md](./2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md) | 打造 v3.0《超薄蜡·脆皮捏捏工坊》：木纹台面、脆蜡连碎、Metaball 流体混色与拉丝、6 款手作、图鉴与工坊，实测并完成 3 项视觉精修 |
+| Round 024 | 2026-12-31 | [2026-12-31_round-024_add-cache-busting-query.md](./2026-12-31_round-024_add-cache-busting-query.md) | 为入口跳转页与 `game.js` 引入添加 `?v=3.0` 防缓存参数，避免 GitHub Pages / 浏览器命中旧版 v2.0 缓存 |
