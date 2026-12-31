@@ -1,5 +1,7 @@
 # Antigravity Memory — 多 AI 协同开发记忆库
 
+协作入口：[Codex 记忆与进度](../codex_memory/README.md) · [共同约定](../AGENTS.md)
+
 本目录用于记录 Antigravity 在 `123x4/douyin_software` 项目中的每一轮操作、关键决策、代码变更和当前进展，目的：
 1. **防止长对话遗忘**：确保跨轮次、跨会话仍能快速恢复上下文。
 2. **多 AI 透明协作**：让其他协同开发的 AI 能通过本目录和 Git 提交历史，准确了解项目状态与历史改动。
