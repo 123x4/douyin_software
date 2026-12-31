@@ -13,7 +13,12 @@
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
 - **首款立项作品**：**《赛博捏捏乐 / 解压泡泡工坊》**（9:16 竖屏物理解压互动小游戏，HTML5 Canvas 2D + 程序合成音效；包含果冻、气泡、木鱼、史莱姆四种材质、30 秒解压挑战、连击暴击特效与“今日解压指数”结果卡片）。
 - **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`
-- **当前阶段**：用户（账号：**多彩叶子**）已于 2026-12-31 提交抖音小站体验资格申请问卷（官方次日审核、分批开通）；Antigravity 云端环境已安装并校验官方 CLI `douyin-interact-bridge-cli` `1.3.4`（SDK `3.2.0`，`release`）及配套 `douyin-interact-bridge-skill` `1.3.3`，仓库级 `.agents/environment.json` 已合入 `main` 主干（PR #1 已合并并清理临时分支）；已明确后续只在 `main` 主干直接开发与推送，不再开分支/PR。
+- **当前阶段**：**《赛博捏捏乐 / 解压泡泡工坊》v1.0 已完成开发、自动化 9:16 试玩与视觉审核并推送至 `main` 主干**！包含纯 Canvas 2D 引擎（零 DOM 界面，天然适配抖音小站规范）、8 组程序合成 ASMR WAV 音效（`new Audio()` 多通道播放池，规避抖音真机静音坑）、4 种物理互动材质、Fever x2 狂热模式、30 秒挑战 + 自由无限捏双模式及「今日解压指数报告」可晒图结算卡片，并打包了 171.7 KB 单文件离线预览包。等待用户账号（**多彩叶子**）抖音小站资格审核通过后即可用 CLI 扫码授权、转换校验并真机预览投稿。
+- **核心代码与构建产物**：
+  - 游戏主源码：`games/cyber-squishy/index.html`、`games/cyber-squishy/game.js`
+  - ASMR 音效资产（8 个 WAV，共 80.4 KB）：`games/cyber-squishy/assets/audio/*.wav`
+  - 单文件零依赖预览包（171.7 KB）：`games/cyber-squishy/dist/cyber_squishy_standalone.html`
+  - 音效合成与打包脚本：`scripts/generate_audio.py`、`scripts/build_standalone.py`
 - **官方关键入口**：
   - 抖音小站门户：`https://creator.douyin.com/doubridge`
   - 官方创作指引：`https://creator.douyin.com/doubridge/portal/guide`
@@ -24,8 +29,9 @@
   - 安装路径：`~/.local/bin/douyin-interact-bridge-cli` 与 `~/.agents/skills/douyin-interact-bridge-skill`（同时需保证 `~/.local/bin` 在 `PATH` 中）。
   - 校验命令：`douyin-interact-bridge-cli version --json`（确认 `ok: true`、`channel: "release"`、`version: "1.3.4"`、`sdk_version: "3.2.0"`）与 `douyin-interact-bridge-cli upgrade --check --json`。
   - 沙箱注意事项：在有沙箱的 Agent（如 Codex）中，安装、登录和连平台命令需联网，并需写权限到 `~/.local/bin`、`~/.agents/skills`、`~/.claude/skills`、`~/.douyin-interact-bridge-cli`；所有正式版命令**不要加 `--lane`**。
+  - 重新生成音频或单文件预览包：`python3 scripts/generate_audio.py` / `python3 scripts/build_standalone.py`。
   - **禁止把登录授权 URL、user_code、Token 或 Cookie 写入仓库或记忆文件**；账号资格未开通前不要反复轮询登录态。
-- **代码仓库状态**：`main` 主干包含 `LICENSE`、`AGENTS.md`、`.agents/environment.json`、`antigravity_memory/`、`codex_memory/` 和首款作品概念图 `docs/assets/cyber_squishy_preview.jpg`（尚无业务代码）。
+- **代码仓库状态**：`main` 主干包含 `games/cyber-squishy/`（完整可玩游戏 + 音频 + 单文件 dist）、`scripts/`、`docs/assets/cyber_squishy_preview.jpg`、`.agents/environment.json`、`AGENTS.md`、`antigravity_memory/`、`codex_memory/`。
 - **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`，已安装 `douyin-interact-bridge-cli 1.3.4` + `douyin-interact-bridge-skill 1.3.3`。
 
 ### 待办事项
@@ -35,9 +41,9 @@
 - [x] 在 Antigravity 云端环境安装并校验 `douyin-interact-bridge-cli` 与 `douyin-interact-bridge-skill`
 - [x] 写入仓库级 `.agents/environment.json`、完成连续两次幂等验证并合入 `main` 主干
 - [x] 明确 Git 协作模式：只在 `main` 主干直接开发提交并推送（不开分支/PR）
+- [x] 完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、8 组 ASMR 音效合成、9:16 浏览器实测审核与单文件打包
 - [ ] 同步通知 Codex 在其环境中按 `.agents/environment.json` 或上述步骤安装 `douyin-interact-bridge-cli`
-- [ ] 账号资格开通后，完成 `douyin-interact-bridge-cli` 扫码授权与资格核验，并读取 `douyin-interact-bridge-skill/SKILL.md`
-- [ ] 搭建《赛博捏捏乐》项目脚手架并完成可玩原型与真机测试
+- [ ] 账号资格开通后，完成 `douyin-interact-bridge-cli` 扫码授权与资格核验，读取 `douyin-interact-bridge-skill/SKILL.md` 并完成抖音小站真机预览与投稿
 
 ---
 
@@ -78,3 +84,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 007 | 2026-12-31 | [2026-12-31_round-007_explain-pr-merge.md](./2026-12-31_round-007_explain-pr-merge.md) | 向用户解释“合并 PR”的含义与操作方式，并提供代为合并选项 |
 | Round 008 | 2026-12-31 | [2026-12-31_round-008_merge-pr-and-main-only-workflow.md](./2026-12-31_round-008_merge-pr-and-main-only-workflow.md) | 合并 PR #1 到 `main` 并清理临时分支，确立后续仅在 `main` 主干直接提交推送的约定 |
 | Round 009 | 2026-12-31 | [2026-12-31_round-009_explain-preview-methods.md](./2026-12-31_round-009_explain-preview-methods.md) | 说明作品开发期与发布前的多种预览方式（Antigravity 内置交互预览、GitHub Pages 手机网页预览、抖音小站真机二维码与门户模拟器） |
+| Round 010 | 2026-12-31 | [2026-12-31_round-010_build-and-audit-cyber-squishy.md](./2026-12-31_round-010_build-and-audit-cyber-squishy.md) | 全网调研爆款解压玩法，一步到位完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、ASMR 音效合成、9:16 浏览器试玩审核与单文件打包推送 |
