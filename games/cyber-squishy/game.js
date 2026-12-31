@@ -46,25 +46,164 @@
       this.muted = false;
       this.pools = {};
       this.indices = {};
+      this.buffers = {};
+      this.ctx = null;
+      this.unlocked = false;
+      this.decodingStarted = false;
+      // Inside Douyin Xiaozhan runtime, prefer native `new Audio(path)` adapter;
+      // in mobile/desktop browsers, use WebAudio AudioBuffer for <5ms zero-latency polyphony.
+      this.preferHtmlAudio = typeof window.dy !== 'undefined' || typeof window.tt !== 'undefined';
+
       const embedded = window.__EMBEDDED_AUDIO__ || {};
+      this.sources = {};
       for (const [key, relPath] of Object.entries(SOUND_FILES)) {
         const src = embedded[key] || relPath;
-        const pool = [];
-        const poolSize = key.startsWith('pop') ? 5 : 3;
-        for (let i = 0; i < poolSize; i++) {
-          const a = new Audio(src);
-          a.preload = 'auto';
-          pool.push(a);
+        this.sources[key] = src;
+        if (this.preferHtmlAudio) {
+          const pool = [];
+          const poolSize = key.startsWith('pop') ? 5 : 3;
+          for (let i = 0; i < poolSize; i++) {
+            const a = new Audio(src);
+            a.preload = 'auto';
+            pool.push(a);
+          }
+          this.pools[key] = pool;
+          this.indices[key] = 0;
         }
-        this.pools[key] = pool;
-        this.indices[key] = 0;
+      }
+
+      this._bindUnlock();
+      // Pre-decode all 8 WAV buffers into RAM immediately (works even while AudioContext is suspended)
+      // so the very first tap on mobile is 0ms instant!
+      try { this._ensureCtx(); } catch (_) {}
+    }
+
+    _ensureCtx() {
+      if (this.preferHtmlAudio) return null;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          try {
+            this.ctx = new AC({ latencyHint: 'interactive' });
+          } catch (_) {
+            try { this.ctx = new AC(); } catch (__) {}
+          }
+        }
+      }
+      if (this.ctx && !this.decodingStarted) {
+        this.decodingStarted = true;
+        this._decodeAll();
+      }
+      return this.ctx;
+    }
+
+    _dataUriToArrayBuffer(dataUri) {
+      const comma = dataUri.indexOf(',');
+      const b64 = comma >= 0 ? dataUri.slice(comma + 1) : dataUri;
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async _decodeAll() {
+      const ac = this.ctx;
+      if (!ac) return;
+      for (const [key, src] of Object.entries(this.sources)) {
+        try {
+          let ab;
+          if (src.startsWith('data:')) {
+            ab = this._dataUriToArrayBuffer(src);
+          } else {
+            const resp = await fetch(src);
+            ab = await resp.arrayBuffer();
+          }
+          // Callback-compatible decodeAudioData for older iOS Safari
+          const buf = await new Promise((resolve, reject) => {
+            const p = ac.decodeAudioData(ab.slice(0), resolve, reject);
+            if (p && typeof p.then === 'function') p.then(resolve, reject);
+          });
+          this.buffers[key] = buf;
+        } catch (_) {
+          // Fallback to HTMLAudio for this key if decode fails
+          if (!this.pools[key]) {
+            const a = new Audio(src);
+            a.preload = 'auto';
+            this.pools[key] = [a];
+            this.indices[key] = 0;
+          }
+        }
       }
     }
 
-    play(key, volume = 0.85) {
+    unlock() {
+      if (this.preferHtmlAudio) return;
+      const ac = this._ensureCtx();
+      if (!ac) return;
+      try {
+        if (ac.state === 'suspended') {
+          const p = ac.resume();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+        if (!this.unlocked) {
+          // Play 1-sample silent buffer synchronously in user gesture to unlock iOS/WeChat WebAudio
+          const silent = ac.createBuffer(1, 1, 22050);
+          const node = ac.createBufferSource();
+          node.buffer = silent;
+          node.connect(ac.destination);
+          node.start(0);
+          this.unlocked = true;
+        }
+      } catch (_) {}
+    }
+
+    _bindUnlock() {
+      const onGesture = () => this.unlock();
+      window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
+      window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+      window.addEventListener('mousedown', onGesture, { passive: true, capture: true });
+      window.addEventListener('click', onGesture, { passive: true, capture: true });
+    }
+
+    play(key, volume = 0.85, rate = 1.0) {
       if (this.muted) return;
-      const pool = this.pools[key];
-      if (!pool || !pool.length) return;
+
+      // Primary path for Web / Mobile browsers: zero-latency AudioBufferSourceNode
+      if (!this.preferHtmlAudio) {
+        const ac = this._ensureCtx();
+        if (ac) {
+          if (ac.state === 'suspended') {
+            try { ac.resume().catch(() => {}); } catch (_) {}
+          }
+          const buf = this.buffers[key];
+          if (buf) {
+            try {
+              const srcNode = ac.createBufferSource();
+              srcNode.buffer = buf;
+              srcNode.playbackRate.value = rate;
+              const gainNode = ac.createGain();
+              gainNode.gain.value = Math.max(0, Math.min(1, volume));
+              srcNode.connect(gainNode);
+              gainNode.connect(ac.destination);
+              srcNode.start(0);
+              return;
+            } catch (_) {}
+          }
+        }
+      }
+
+      // Douyin Xiaozhan native adapter path or fallback HTMLAudio pool
+      let pool = this.pools[key];
+      if (!pool) {
+        const src = this.sources[key];
+        if (!src) return;
+        const a = new Audio(src);
+        a.preload = 'auto';
+        pool = [a];
+        this.pools[key] = pool;
+        this.indices[key] = 0;
+      }
       const idx = this.indices[key] % pool.length;
       this.indices[key] = idx + 1;
       const audio = pool[idx];
@@ -78,7 +217,8 @@
 
     playPop(combo = 0) {
       const keys = ['pop1', 'pop2', 'pop3'];
-      this.play(keys[combo % 3], 0.82);
+      const pitchShift = 0.96 + (combo % 6) * 0.025;
+      this.play(keys[combo % 3], 0.85, pitchShift);
     }
   }
 

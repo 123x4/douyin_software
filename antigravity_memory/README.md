@@ -87,3 +87,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 009 | 2026-12-31 | [2026-12-31_round-009_explain-preview-methods.md](./2026-12-31_round-009_explain-preview-methods.md) | 说明作品开发期与发布前的多种预览方式（Antigravity 内置交互预览、GitHub Pages 手机网页预览、抖音小站真机二维码与门户模拟器） |
 | Round 010 | 2026-12-31 | [2026-12-31_round-010_build-and-audit-cyber-squishy.md](./2026-12-31_round-010_build-and-audit-cyber-squishy.md) | 全网调研爆款解压玩法，一步到位完成《赛博捏捏乐》v1.0 纯 Canvas 2D 开发、ASMR 音效合成、9:16 浏览器试玩审核与单文件打包推送 |
 | Round 011 | 2026-12-31 | [2026-12-31_round-011_enable-github-pages-mobile-play.md](./2026-12-31_round-011_enable-github-pages-mobile-play.md) | 添加根目录跳转页与 `.nojekyll` 并开启 GitHub Pages，实现手机浏览器直接在线试玩 |
+| Round 012 | 2026-12-31 | [2026-12-31_round-012_fix-mobile-audio-sync.md](./2026-12-31_round-012_fix-mobile-audio-sync.md) | 定位并修复手机浏览器音效延迟/漏响问题：升级双引擎音频架构（手机/网页走 WebAudio AudioBuffer 零延迟解码，抖音小站容器走 `new Audio()`） |
