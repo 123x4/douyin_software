@@ -11,12 +11,12 @@
 ## 当前项目总览（持续更新）
 
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
-- **首款立项作品**：**《治愈捏捏乐 / Taba Squishy Studio》v2.0**（由旧版《赛博捏捏乐》全面重构；9:16 竖屏纯 Canvas 2D + `144×144` 实时 2.5D 体积软体物理引擎，支持真实指压凹坑与 3D 法线光影、体积守恒鼓包、单指揉搓、双指捏扁、慢回弹、脆皮碎蜡壳、可选「隔袋捏」PVC 自封袋与 9 组动作驱动 ASMR 音效）。
+- **首款立项作品**：**《超薄蜡 · 脆皮捏捏工坊》v3.0**（对标并升级抖音爆款「超薄蜡脆皮捏捏」；9:16 竖屏纯 Canvas 2D，暖色实木工作台 + 双层「脆蜡壳 / Metaball 流体泥团」物理引擎，支持横划连碎、碎蜡片散落与粘泥、动态双色大理石混色、弹性拉丝（泥丝）与泥尖回弹、桌面果胶飞溅、6 款手作脆皮、图鉴与 DIY 调馅工坊、装袋/蜡厚/手感/震动完整工具栏，配套 11 组多层次 ASMR 音效）。
 - **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`（v1.0 历史参考）
-- **当前阶段**：**《治愈捏捏乐》v2.0 已完成 2.5D 软体物理重构、9 组新 ASMR 音效合成、450×800 视口实测与双线性抗锯齿优化并推送至 `main` 主干**！包含粉嫩猫爪（Taba 硅胶）、草莓大福（慢回弹食玩）、脆皮爆浆（可碎蜡壳 + 重新裹蜡）、焦糖布丁（Duang~ Q 弹波纹）4 款治愈系捏捏，零焦虑极简界面，支持 GitHub Pages 手机在线试玩与抖音小站双音频路径兼容。等待用户体验反馈及账号（**多彩叶子**）抖音小站资格审核通过后即可推进投稿。
+- **当前阶段**：**《超薄蜡 · 脆皮捏捏工坊》v3.0 已完成开发、本地 9:16 实测与截图视觉精修并推送至 `main` 主干**！支持 GitHub Pages 手机在线试玩（`https://123x4.github.io/douyin_software/`）与抖音小站双音频路径兼容。等待用户手机真机试玩反馈及账号（**多彩叶子**）抖音小站资格审核通过后推进投稿。
 - **核心代码与构建产物**：
   - 游戏主源码：`games/cyber-squishy/index.html`、`games/cyber-squishy/game.js`
-  - ASMR 音效资产（9 个 WAV，共 74.9 KB）：`games/cyber-squishy/assets/audio/*.wav`
+  - ASMR 音效资产（11 个 WAV，共 96.5 KB）：`games/cyber-squishy/assets/audio/*.wav`
   - 手机在线试玩入口（GitHub Pages）：`https://123x4.github.io/douyin_software/`（根目录 `index.html` 自动跳转至 `games/cyber-squishy/index.html`）
   - 音效合成脚本：`scripts/generate_audio.py`
 - **官方关键入口**：
@@ -97,3 +97,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 020 | 2026-12-31 | [2026-12-31_round-020_rebuild-volumetric-squishy-engine.md](./2026-12-31_round-020_rebuild-volumetric-squishy-engine.md) | 全面重构为《治愈捏捏乐》v2.0：2.5D 高度场+位移场软体物理、4 款治愈系捏捏、隔袋捏 PVC 袋、9 组动作驱动 ASMR 与轮廓抗锯齿优化 |
 | Round 021 | 2026-12-31 | [2026-12-31_round-021_workflow-and-plugin-evaluation.md](./2026-12-31_round-021_workflow-and-plugin-evaluation.md) | 诊断与抖音爆款捏捏的 3 大核心差距，评估并推荐提升美术/3D/调试工作流的插件方案 |
 | Round 022 | 2026-12-31 | [2026-12-31_round-022_douyin-reference-breakdown.md](./2026-12-31_round-022_douyin-reference-breakdown.md) | 成功访问并拆解抖音参考视频（超薄蜡·脆皮捏捏），形成 v3.0 流体拉丝+碎蜡片超越方案并确认无需新增插件 |
+| Round 023 | 2026-12-31 | [2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md](./2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md) | 打造 v3.0《超薄蜡·脆皮捏捏工坊》：木纹台面、脆蜡连碎、Metaball 流体混色与拉丝、6 款手作、图鉴与工坊，实测并完成 3 项视觉精修 |

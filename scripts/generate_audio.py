@@ -166,6 +166,54 @@ def gen_bag_crinkle(seed: int) -> list[float]:
     return out
 
 
+def gen_wax_shatter_big() -> list[float]:
+    """Cascade of ultra-thin crisp wax flakes shattering on a swipe ('三根连碎')."""
+    rng = random.Random(307)
+    dur = 0.28
+    n = int(SAMPLE_RATE * dur)
+    out = [0.0] * n
+    for k in range(11):
+        start = int((k * 0.018 + rng.uniform(0.0, 0.012)) * SAMPLE_RATE)
+        b_len = int(rng.uniform(0.014, 0.026) * SAMPLE_RATE)
+        amp = rng.uniform(0.55, 1.0) * (1.0 - k * 0.045)
+        pitch = rng.uniform(1900.0, 3400.0)
+        prev = 0.0
+        for j in range(b_len):
+            pos = start + j
+            if pos >= n:
+                break
+            lt = j / SAMPLE_RATE
+            env = math.exp(-lt * 175.0)
+            w = rng.uniform(-1.0, 1.0)
+            hp = w - 0.78 * prev
+            prev = w
+            crisp = math.sin(2 * math.pi * pitch * lt) * 0.28
+            out[pos] += (hp * 0.85 + crisp) * env * amp
+    return out
+
+
+def gen_slime_stretch() -> list[float]:
+    """Glossy, wet, viscous slime kneading & elastic strand stretch ASMR."""
+    rng = random.Random(409)
+    dur = 0.22
+    n = int(SAMPLE_RATE * dur)
+    out = []
+    lp = 0.0
+    phase = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        freq = 280.0 + 230.0 * math.sin(2 * math.pi * 12.5 * t) * math.exp(-t * 5.0)
+        phase += 2 * math.pi * max(110.0, freq) / SAMPLE_RATE
+        env = math.sin(math.pi * min(1.0, t / dur)) ** 0.75 * math.exp(-t * 4.5)
+        w = rng.uniform(-1.0, 1.0)
+        lp = lp * 0.80 + w * 0.20
+        squelch = math.sin(phase) * 0.6 + math.sin(phase * 1.65) * 0.22
+        # Tiny wet bubble pop in the middle
+        micro_pop = math.sin(2 * math.pi * 680.0 * t) * math.exp(-((t - 0.09) ** 2) / 0.00018) * 0.45
+        out.append((squelch + lp * 0.48 + micro_pop) * env)
+    return out
+
+
 def main() -> None:
     # Clean old unused audio files if present
     if os.path.isdir(OUT_DIR):
@@ -182,6 +230,8 @@ def main() -> None:
     save_wav("pudding_boing.wav", gen_pudding_boing())
     save_wav("bag_crinkle_1.wav", gen_bag_crinkle(81))
     save_wav("bag_crinkle_2.wav", gen_bag_crinkle(93))
+    save_wav("wax_shatter_big.wav", gen_wax_shatter_big())
+    save_wav("slime_stretch.wav", gen_slime_stretch())
 
     files = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".wav"))
     total = sum(os.path.getsize(os.path.join(OUT_DIR, f)) for f in files)
