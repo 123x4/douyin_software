@@ -13,31 +13,32 @@
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
 - **首款立项作品**：**《赛博捏捏乐 / 解压泡泡工坊》**（9:16 竖屏物理解压互动小游戏，HTML5 Canvas 2D + 程序合成音效；包含果冻、气泡、木鱼、史莱姆四种材质、30 秒解压挑战、连击暴击特效与“今日解压指数”结果卡片）。
 - **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`
-- **当前阶段**：用户（账号：**多彩叶子**）已于 2026-12-31 提交抖音小站体验资格申请问卷（官方次日审核、分批开通）；Antigravity 云端环境已安装并校验官方 CLI `douyin-interact-bridge-cli` `1.3.3`（SDK `3.2.0`，`release`）及配套 `douyin-interact-bridge-skill` `1.3.3`，待用户确认环境持久化范围（仓库级 `.agents/environment.json` 或项目级 `env-setup.sh`），待资格开通后完成扫码授权即可读取 Skill 并启动工程开发。
+- **当前阶段**：用户（账号：**多彩叶子**）已于 2026-12-31 提交抖音小站体验资格申请问卷（官方次日审核、分批开通）；Antigravity 云端环境已安装并校验官方 CLI `douyin-interact-bridge-cli` `1.3.4`（SDK `3.2.0`，`release`）及配套 `douyin-interact-bridge-skill` `1.3.3`，并已将可复现的环境初始化脚本写入仓库级 `.agents/environment.json`（分支 `chore/env-setup-douyin-cli` 提交 PR）；待资格开通后完成扫码授权即可读取 Skill 并启动工程开发。
 - **官方关键入口**：
   - 抖音小站门户：`https://creator.douyin.com/doubridge`
   - 官方创作指引：`https://creator.douyin.com/doubridge/portal/guide`
   - 官方 CLI 安装指南：`https://creator.douyin.com/doubridge/interact_bridge_cli/install.md`
 - **给协作 AI（Codex）的环境同步说明**：
-  - 无需 Node.js / Go / Python 或 sudo，直接运行官方正式版安装脚本即可同时安装 CLI 和 Skill：
+  - 仓库级环境配置已写入 `.agents/environment.json`，合并 PR 后新云端会话会自动执行；手动复现亦只需运行：
     `curl -fsSL https://creator.douyin.com/doubridge/interact_bridge_cli/install.sh | bash`
   - 安装路径：`~/.local/bin/douyin-interact-bridge-cli` 与 `~/.agents/skills/douyin-interact-bridge-skill`（同时需保证 `~/.local/bin` 在 `PATH` 中）。
-  - 校验命令：`douyin-interact-bridge-cli version --json`（确认 `ok: true`、`channel: "release"`、`version: "1.3.3"`、`sdk_version: "3.2.0"`）与 `douyin-interact-bridge-cli upgrade --check --json`。
+  - 校验命令：`douyin-interact-bridge-cli version --json`（确认 `ok: true`、`channel: "release"`、`version: "1.3.4"`、`sdk_version: "3.2.0"`）与 `douyin-interact-bridge-cli upgrade --check --json`。
   - 沙箱注意事项：在有沙箱的 Agent（如 Codex）中，安装、登录和连平台命令需联网，并需写权限到 `~/.local/bin`、`~/.agents/skills`、`~/.claude/skills`、`~/.douyin-interact-bridge-cli`；所有正式版命令**不要加 `--lane`**。
   - **禁止把登录授权 URL、user_code、Token 或 Cookie 写入仓库或记忆文件**；账号资格未开通前不要反复轮询登录态。
-- **代码仓库状态**：含 `LICENSE`、`AGENTS.md`、`antigravity_memory/`、`codex_memory/` 和首款作品概念图 `docs/assets/cyber_squishy_preview.jpg`（尚无业务代码）。
-- **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`，已安装 `douyin-interact-bridge-cli 1.3.3` + `douyin-interact-bridge-skill 1.3.3`。
+- **代码仓库状态**：含 `LICENSE`、`AGENTS.md`、`.agents/environment.json`（PR 分支 `chore/env-setup-douyin-cli`）、`antigravity_memory/`、`codex_memory/` 和首款作品概念图 `docs/assets/cyber_squishy_preview.jpg`（尚无业务代码）。
+- **云端环境**：Ubuntu 24.04，预装 Python 3.12、Node.js 22（`npm`/`pnpm`/`yarn`）、Go、Rust、Java、Docker、`git`、`gh`，已安装 `douyin-interact-bridge-cli 1.3.4` + `douyin-interact-bridge-skill 1.3.3`。
 
 ### 待办事项
 - [x] 明确抖音小站正常开发与发布流程（公开 CLI + Skill，账号需申请体验资格）
 - [x] 确定第一款竖屏互动小游戏的玩法与设计方案：《赛博捏捏乐 / 解压泡泡工坊》（Canvas 2D）
 - [x] 用户已提交抖音小站体验资格申请问卷（账号：多彩叶子，等待运营审核开通）
-- [x] 在 Antigravity 云端环境安装并校验 `douyin-interact-bridge-cli 1.3.3` 与 `douyin-interact-bridge-skill 1.3.3`
-- [ ] 用户确认环境持久化方式（仓库级 `.agents/environment.json` 或项目级 `env-setup.sh`）
-- [ ] 同步通知 Codex 在其环境中按上述步骤安装 `douyin-interact-bridge-cli 1.3.3`
+- [x] 在 Antigravity 云端环境安装并校验 `douyin-interact-bridge-cli` 与 `douyin-interact-bridge-skill`
+- [x] 写入仓库级 `.agents/environment.json`、完成连续两次幂等验证并提交 PR（分支 `chore/env-setup-douyin-cli`）
+- [ ] 用户审阅并合并 `.agents/environment.json` PR
+- [ ] 同步通知 Codex 在其环境中按 `.agents/environment.json` 或上述步骤安装 `douyin-interact-bridge-cli`
 - [ ] 账号资格开通后，完成 `douyin-interact-bridge-cli` 扫码授权与资格核验，并读取 `douyin-interact-bridge-skill/SKILL.md`
 - [ ] 搭建《赛博捏捏乐》项目脚手架并完成可玩原型与真机测试
-- [x] 每次本地 `git commit` 后同步 `git push` 到远程仓库 `origin/main`
+- [x] 每次本地 `git commit` 后同步 `git push` 到远程仓库
 
 ---
 
@@ -60,7 +61,7 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 - **下一步计划 / 交接给其他 AI 的注意事项**
 
 ### 3. Git 协作约定
-- 每次对项目的有效修改均执行原子化的 `git commit`，并立即 `git push origin main` 推送到 GitHub 远程仓库，确保用户及其他协作 AI 实时可见。
+- 每次对项目的有效修改均执行原子化的 `git commit`，并立即 `git push` 推送到 GitHub 远程仓库，确保用户及其他协作 AI 实时可见。
 - 同步更新本文件顶部的「当前项目总览」，确保其他 AI 只读 `README.md` 即可掌握最新进度。
 
 ---
@@ -74,3 +75,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 003 | 2026-12-31 | [2026-12-31_round-003_douyin-xiaozhan-workflow-research.md](./2026-12-31_round-003_douyin-xiaozhan-workflow-research.md) | 调研抖音小站官方创作指引、CLI 安装入口、账号资格申请流程与核心技术避坑点 |
 | Round 004 | 2026-12-31 | [2026-12-31_round-004_game-concept-and-preview.md](./2026-12-31_round-004_game-concept-and-preview.md) | 确认账号待开通，定稿首款作品《赛博捏捏乐 / 解压泡泡工坊》并生成 9:16 视觉预览图 |
 | Round 005 | 2026-12-31 | [2026-12-31_round-005_install-douyin-cli-and-sync.md](./2026-12-31_round-005_install-douyin-cli-and-sync.md) | 确认问卷已提交，安装并验证抖音小站官方 CLI 1.3.3 与 Skill 1.3.3，记录给 Codex 的可复现环境同步指南 |
+| Round 006 | 2026-12-31 | [2026-12-31_round-006_persist-repo-env-json.md](./2026-12-31_round-006_persist-repo-env-json.md) | 持久化仓库级 `.agents/environment.json`，连续两次验证幂等性并通过 PR 提交 |
