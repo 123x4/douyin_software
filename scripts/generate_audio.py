@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-Procedural ASMR WAV sound synthesizer for 《赛博捏捏乐》.
-Generates compact, crisp 22050 Hz 16-bit mono PCM WAV files so they work
-reliably via `new Audio(path)` on both web browsers and Douyin Xiaozhan devices.
+Procedural ASMR WAV sound synthesizer for 《治愈捏捏乐 / Taba Squishy Studio》.
+Generates compact, realistic 22050 Hz 16-bit mono PCM WAV files covering:
+- Soft silicone press & sticky release pop (Taba 猫爪)
+- Airy velvety slow-rebound foam squish (草莓大福)
+- 3 distinct crisp wax-shell crackles (脆皮爆浆)
+- Juicy elastic pudding wobble (布丁奶冻)
+- 2 authentic PVC zip-bag crinkle/rustle textures (隔袋捏)
 """
 import math
 import os
@@ -30,135 +34,158 @@ def save_wav(filename: str, samples: list[float]) -> None:
         wf.writeframes(frames)
 
 
-def gen_jelly_squish() -> list[float]:
-    """Juicy elastic boing + soft rubbery pop."""
-    dur = 0.22
+def gen_silicone_press() -> list[float]:
+    """Soft, fleshy Taba silicone press: warm low thump + subtle wet suction."""
+    rng = random.Random(101)
+    dur = 0.20
+    n = int(SAMPLE_RATE * dur)
+    out = []
+    phase = 0.0
+    lp = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        # Downward warm rubbery pitch bend
+        freq = 165.0 + 135.0 * math.exp(-t * 22.0) - 35.0 * t
+        phase += 2 * math.pi * max(70.0, freq) / SAMPLE_RATE
+        env = (1.0 - math.exp(-t * 95.0)) * math.exp(-t * 15.0)
+        body = math.sin(phase) * 0.72 + math.sin(phase * 1.98) * 0.16
+        # Soft filtered silicone skin friction
+        noise = rng.uniform(-1.0, 1.0)
+        lp = lp * 0.86 + noise * 0.14
+        wet = math.sin(2 * math.pi * (420.0 + 260.0 * math.sin(t * 40.0)) * t) * math.exp(-t * 38.0) * 0.18
+        out.append((body + lp * 0.32 + wet) * env)
+    return out
+
+
+def gen_silicone_release() -> list[float]:
+    """Sticky gentle '啵叽' suction release when lifting finger off Taba silicone."""
+    dur = 0.14
     n = int(SAMPLE_RATE * dur)
     out = []
     phase = 0.0
     for i in range(n):
         t = i / SAMPLE_RATE
-        # Elastic pitch sweep: drops slightly then bounces upward
-        freq = 210.0 + 260.0 * math.exp(-t * 18.0) * math.sin(2 * math.pi * 11.0 * t + 0.4) + 120.0 * math.exp(-t * 26.0)
-        phase += 2 * math.pi * max(80.0, freq) / SAMPLE_RATE
-        env = (1.0 - math.exp(-t * 140.0)) * math.exp(-t * 14.0)
-        body = math.sin(phase) * 0.75 + math.sin(phase * 2.0) * 0.18
-        # Soft wet pop transient at start
-        pop = math.sin(2 * math.pi * (520.0 + 380.0 * t) * t) * math.exp(-t * 65.0) * 0.35
-        out.append((body + pop) * env)
+        # Quick upward suction chirp
+        freq = 260.0 + 460.0 * (1.0 - math.exp(-t * 42.0))
+        phase += 2 * math.pi * freq / SAMPLE_RATE
+        env = (1.0 - math.exp(-t * 220.0)) * math.exp(-t * 28.0)
+        out.append((math.sin(phase) * 0.8 + math.sin(phase * 2.0) * 0.15) * env)
     return out
 
 
-def gen_crisp_crack() -> list[float]:
-    """Authentic '脆皮捏捏' sugary shell crackle bursts."""
-    rng = random.Random(42)
-    dur = 0.18
+def gen_foam_squish() -> list[float]:
+    """Airy, velvety slow-rebound memory-foam / mochi compression sound."""
+    rng = random.Random(202)
+    dur = 0.28
+    n = int(SAMPLE_RATE * dur)
+    out = []
+    lp1 = 0.0
+    lp2 = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        white = rng.uniform(-1.0, 1.0)
+        # Band-shaped soft velvet air puff
+        lp1 = lp1 * 0.72 + white * 0.28
+        lp2 = lp2 * 0.92 + lp1 * 0.08
+        band = lp1 - lp2 * 0.75
+        env = math.sin(math.pi * min(1.0, t / dur)) ** 0.85 * math.exp(-t * 4.5)
+        soft_thump = math.sin(2 * math.pi * (120.0 - 40.0 * t) * t) * math.exp(-t * 22.0) * 0.35
+        out.append((band * 1.15 + soft_thump) * env)
+    return out
+
+
+def gen_wax_crack(seed: int, base_pitch: float) -> list[float]:
+    """Ultra-crisp '脆皮捏捏' sugar/wax shell micro-fracture bursts."""
+    rng = random.Random(seed)
+    dur = 0.17
     n = int(SAMPLE_RATE * dur)
     out = [0.0] * n
-    # 5 micro-crackles spaced across 120ms
-    bursts = [0.005, 0.022, 0.044, 0.072, 0.105]
-    for idx, start in enumerate(bursts):
+    # 4 to 6 tight micro-snaps
+    offsets = sorted([rng.uniform(0.002, 0.115) for _ in range(5)])
+    for idx, start in enumerate(offsets):
         b_start = int(start * SAMPLE_RATE)
-        b_len = int(0.026 * SAMPLE_RATE)
-        amp = 1.0 - idx * 0.12
+        b_len = int(0.022 * SAMPLE_RATE)
+        amp = rng.uniform(0.65, 1.0) * (1.0 - idx * 0.09)
         prev = 0.0
         for j in range(b_len):
             pos = b_start + j
             if pos >= n:
                 break
             lt = j / SAMPLE_RATE
-            env = math.exp(-lt * 160.0)
+            env = math.exp(-lt * 195.0)
             white = rng.uniform(-1.0, 1.0)
-            # High-pass-ish crisp snap
-            hp = white - 0.65 * prev
+            hp = white - 0.72 * prev
             prev = white
-            ring = math.sin(2 * math.pi * (2400.0 + idx * 320.0) * lt) * 0.35
-            out[pos] += (hp * 0.75 + ring) * env * amp
+            snap = math.sin(2 * math.pi * (base_pitch + idx * 280.0) * lt) * 0.32
+            out[pos] += (hp * 0.82 + snap) * env * amp
     return out
 
 
-def gen_bubble_pop(base_freq: float) -> list[float]:
-    """Crisp, musical soap/vinyl bubble pop."""
-    dur = 0.12
+def gen_pudding_boing() -> list[float]:
+    """Juicy, wobbly 'duang~' jelly/pudding bounce."""
+    dur = 0.30
     n = int(SAMPLE_RATE * dur)
     out = []
     phase = 0.0
     for i in range(n):
         t = i / SAMPLE_RATE
-        # Rapid upward chirp gives classic bubble pop character
-        freq = base_freq * (0.65 + 1.35 * (1.0 - math.exp(-t * 55.0)))
-        phase += 2 * math.pi * freq / SAMPLE_RATE
-        env = (1.0 - math.exp(-t * 300.0)) * math.exp(-t * 34.0)
-        click = math.sin(2 * math.pi * 1900.0 * t) * math.exp(-t * 140.0) * 0.25
-        out.append((math.sin(phase) * 0.85 + click) * env)
+        # Expressive elastic pitch wobble
+        freq = 185.0 + 190.0 * math.exp(-t * 10.5) * math.sin(2 * math.pi * 9.5 * t + 0.35) + 95.0 * math.exp(-t * 22.0)
+        phase += 2 * math.pi * max(75.0, freq) / SAMPLE_RATE
+        env = (1.0 - math.exp(-t * 150.0)) * math.exp(-t * 9.5)
+        body = math.sin(phase) * 0.8 + math.sin(phase * 2.0) * 0.16
+        out.append(body * env)
     return out
 
 
-def gen_woodfish_knock() -> list[float]:
-    """Warm, hollow resonant wooden percussion knock (电子木鱼)."""
-    dur = 0.28
+def gen_bag_crinkle(seed: int) -> list[float]:
+    """Authentic clear PVC zip-bag rustle/crinkle ASMR for '隔袋捏'."""
+    rng = random.Random(seed)
+    dur = 0.15
     n = int(SAMPLE_RATE * dur)
-    out = []
-    for i in range(n):
-        t = i / SAMPLE_RATE
-        # Hollow woodfish overtone ratios (approx 1 : 2.38 : 3.92)
-        f0 = 490.0 * (1.0 + 0.06 * math.exp(-t * 90.0))
-        s1 = math.sin(2 * math.pi * f0 * t) * math.exp(-t * 16.0)
-        s2 = math.sin(2 * math.pi * f0 * 2.38 * t) * math.exp(-t * 32.0) * 0.42
-        s3 = math.sin(2 * math.pi * f0 * 3.92 * t) * math.exp(-t * 55.0) * 0.18
-        attack = 1.0 - math.exp(-t * 450.0)
-        out.append((s1 + s2 + s3) * attack)
-    return out
-
-
-def gen_slime_squelch() -> list[float]:
-    """Viscous, bubbly ASMR slime squelch."""
-    rng = random.Random(99)
-    dur = 0.24
-    n = int(SAMPLE_RATE * dur)
-    out = []
-    lp = 0.0
-    phase = 0.0
-    for i in range(n):
-        t = i / SAMPLE_RATE
-        # Wobbly formant sweep
-        freq = 320.0 + 210.0 * math.sin(2 * math.pi * 14.0 * t) * math.exp(-t * 6.0)
-        phase += 2 * math.pi * max(110.0, freq) / SAMPLE_RATE
-        env = math.sin(math.pi * min(1.0, t / dur)) ** 0.7 * math.exp(-t * 5.0)
-        noise = rng.uniform(-1.0, 1.0)
-        lp = lp * 0.82 + noise * 0.18
-        bubble = math.sin(phase) * 0.65 + math.sin(phase * 1.5) * 0.2
-        out.append((bubble + lp * 0.55) * env)
-    return out
-
-
-def gen_fever_fanfare() -> list[float]:
-    """Shimmering neon pentatonic arpeggio for Fever & Finish."""
-    dur = 0.58
-    n = int(SAMPLE_RATE * dur)
-    notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]  # C5 E5 G5 C6 E6
     out = [0.0] * n
-    for idx, freq in enumerate(notes):
-        start = int(idx * 0.065 * SAMPLE_RATE)
-        for i in range(start, n):
-            lt = (i - start) / SAMPLE_RATE
-            env = (1.0 - math.exp(-lt * 180.0)) * math.exp(-lt * 5.8)
-            val = (math.sin(2 * math.pi * freq * lt) * 0.7 + math.sin(2 * math.pi * freq * 2.0 * lt) * 0.22) * env
-            out[i] += val * 0.36
+    # Scattered crisp high-frequency plastic folds
+    for _ in range(9):
+        start = int(rng.uniform(0.0, 0.11) * SAMPLE_RATE)
+        length = int(rng.uniform(0.006, 0.018) * SAMPLE_RATE)
+        amp = rng.uniform(0.35, 0.95)
+        prev1 = 0.0
+        prev2 = 0.0
+        for j in range(length):
+            pos = start + j
+            if pos >= n:
+                break
+            lt = j / SAMPLE_RATE
+            env = math.sin(math.pi * j / max(1, length)) * math.exp(-lt * 85.0)
+            w = rng.uniform(-1.0, 1.0)
+            # Crisp high-pass plastic sheen
+            hp = w - 1.15 * prev1 + 0.35 * prev2
+            prev2 = prev1
+            prev1 = w
+            out[pos] += hp * env * amp * 0.55
     return out
 
 
 def main() -> None:
-    save_wav("jelly_squish.wav", gen_jelly_squish())
-    save_wav("crisp_crack.wav", gen_crisp_crack())
-    save_wav("bubble_pop_1.wav", gen_bubble_pop(440.0))
-    save_wav("bubble_pop_2.wav", gen_bubble_pop(554.37))
-    save_wav("bubble_pop_3.wav", gen_bubble_pop(659.25))
-    save_wav("woodfish_knock.wav", gen_woodfish_knock())
-    save_wav("slime_squelch.wav", gen_slime_squelch())
-    save_wav("fever_fanfare.wav", gen_fever_fanfare())
-    total = sum(os.path.getsize(os.path.join(OUT_DIR, f)) for f in os.listdir(OUT_DIR) if f.endswith(".wav"))
-    print(f"Generated 8 ASMR WAV files in {OUT_DIR} (total {total / 1024:.1f} KB)")
+    # Clean old unused audio files if present
+    if os.path.isdir(OUT_DIR):
+        for f in os.listdir(OUT_DIR):
+            if f.endswith(".wav"):
+                os.remove(os.path.join(OUT_DIR, f))
+
+    save_wav("silicone_press.wav", gen_silicone_press())
+    save_wav("silicone_release.wav", gen_silicone_release())
+    save_wav("foam_squish.wav", gen_foam_squish())
+    save_wav("wax_crack_1.wav", gen_wax_crack(41, 2300.0))
+    save_wav("wax_crack_2.wav", gen_wax_crack(53, 2750.0))
+    save_wav("wax_crack_3.wav", gen_wax_crack(67, 2050.0))
+    save_wav("pudding_boing.wav", gen_pudding_boing())
+    save_wav("bag_crinkle_1.wav", gen_bag_crinkle(81))
+    save_wav("bag_crinkle_2.wav", gen_bag_crinkle(93))
+
+    files = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".wav"))
+    total = sum(os.path.getsize(os.path.join(OUT_DIR, f)) for f in files)
+    print(f"Generated {len(files)} ASMR WAV files in {OUT_DIR} (total {total / 1024:.1f} KB): {', '.join(files)}")
 
 
 if __name__ == "__main__":

@@ -1,11 +1,14 @@
 /**
- * 《赛博捏捏乐 / 解压泡泡工坊》 — Pure Canvas 2D 9:16 Vertical Game
- * Designed for Douyin Xiaozhan (抖音小站):
- * - 100% Canvas 2D rendering (zero DOM UI inside the game)
- * - Polyphonic `new Audio(src)` sound pool (compatible with real Douyin devices)
- * - 4 tactile materials: 脆皮果冻 (24-node soft-body), 彩虹气泡 (5x6 honeycomb),
- *   赛博木鱼 (zen percussion), 荧光史莱姆 (32-node viscous elastic blob)
- * - 30s Challenge Mode + Endless Free Mode + Fever x2 + Shareable Result Card
+ * 《治愈捏捏乐 / Taba Squishy Studio》 — 2.5D Volumetric Soft-Body Canvas 2D Engine
+ * Designed for Douyin Xiaozhan (抖音小站) & Mobile/Desktop Browsers:
+ * - 100% Canvas 2D rendering (zero DOM UI inside the stage)
+ * - Real-time 144x144 2.5D heightfield + lateral displacement soft-body physics:
+ *   * Deep finger indentation pits with real-time 3D normal-mapped lighting & AO
+ *   * Volume-conserving bulge ring & silhouette expansion
+ *   * Single-finger kneading / stretching & multi-touch two-finger pinch/squeeze
+ *   * True slow-rebound (慢回弹), sticky Taba silicone, ultra-jiggly pudding, & crackable wax shell
+ * - Optional "隔袋捏" clear PVC zip-bag overlay with reactive crinkle lines & rustle ASMR
+ * - Action-driven zero-latency WebAudio ASMR (with `new Audio()` pool fallback for Douyin Xiaozhan)
  */
 (() => {
   'use strict';
@@ -13,10 +16,24 @@
   const W = 450;
   const H = 800;
   const CENTER_X = W / 2;
-  const CENTER_Y = 420;
+  const TOY_CY = 416;
+  const DRAW_SIZE = 376;
+  const DRAW_X = CENTER_X - DRAW_SIZE / 2;
+  const DRAW_Y = TOY_CY - DRAW_SIZE / 2;
+
+  const GRID = 144;
+  const N = GRID * GRID;
 
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
+
+  // Offscreen 2.5D normal-mapped squishy render buffer
+  const simCanvas = document.createElement('canvas');
+  simCanvas.width = GRID;
+  simCanvas.height = GRID;
+  const simCtx = simCanvas.getContext('2d');
+  const simImg = simCtx.createImageData(GRID, GRID);
+  const simPixels = simImg.data;
 
   // ---------- HiDPI Resize ----------
   let dpr = 1;
@@ -29,16 +46,63 @@
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
 
-  // ---------- Audio Manager (Douyin Xiaozhan `new Audio` compatible) ----------
+  // ---------- Math Helpers ----------
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+  function smoothstep(edge0, edge1, x) {
+    const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function smin(a, b, k) {
+    const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+    return lerp(b, a, h) - k * h * (1 - h);
+  }
+  function hitRect(px, py, r) {
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  }
+  function hash2D(x, y) {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+  function valueNoise(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(ix, iy);
+    const b = hash2D(ix + 1, iy);
+    const c = hash2D(ix, iy + 1);
+    const d = hash2D(ix + 1, iy + 1);
+    return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+  }
+  function drawRoundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // ---------- Action-Driven ASMR Sound Manager ----------
   const SOUND_FILES = {
-    jelly: './assets/audio/jelly_squish.wav',
-    crack: './assets/audio/crisp_crack.wav',
-    pop1: './assets/audio/bubble_pop_1.wav',
-    pop2: './assets/audio/bubble_pop_2.wav',
-    pop3: './assets/audio/bubble_pop_3.wav',
-    woodfish: './assets/audio/woodfish_knock.wav',
-    slime: './assets/audio/slime_squelch.wav',
-    fever: './assets/audio/fever_fanfare.wav',
+    silicone_press: './assets/audio/silicone_press.wav',
+    silicone_release: './assets/audio/silicone_release.wav',
+    foam_squish: './assets/audio/foam_squish.wav',
+    wax_crack_1: './assets/audio/wax_crack_1.wav',
+    wax_crack_2: './assets/audio/wax_crack_2.wav',
+    wax_crack_3: './assets/audio/wax_crack_3.wav',
+    pudding_boing: './assets/audio/pudding_boing.wav',
+    bag_crinkle_1: './assets/audio/bag_crinkle_1.wav',
+    bag_crinkle_2: './assets/audio/bag_crinkle_2.wav',
   };
 
   class SoundManager {
@@ -50,16 +114,12 @@
       this.ctx = null;
       this.unlocked = false;
       this.decodingStarted = false;
-      // Inside Douyin Xiaozhan runtime, prefer native `new Audio(path)` adapter;
-      // in mobile/desktop browsers, use WebAudio AudioBuffer for <5ms zero-latency polyphony.
       this.preferHtmlAudio = typeof window.dy !== 'undefined' || typeof window.tt !== 'undefined';
 
-      this.sources = { ...SOUND_FILES };
       if (this.preferHtmlAudio) {
         for (const [key, relPath] of Object.entries(SOUND_FILES)) {
           const pool = [];
-          const poolSize = key.startsWith('pop') ? 5 : 3;
-          for (let i = 0; i < poolSize; i++) {
+          for (let i = 0; i < 4; i++) {
             const a = new Audio(relPath);
             a.preload = 'auto';
             pool.push(a);
@@ -68,10 +128,7 @@
           this.indices[key] = 0;
         }
       }
-
       this._bindUnlock();
-      // Pre-decode all 8 WAV buffers into RAM immediately (works even while AudioContext is suspended)
-      // so the very first tap on mobile is 0ms instant!
       try { this._ensureCtx(); } catch (_) {}
     }
 
@@ -80,11 +137,8 @@
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) {
-          try {
-            this.ctx = new AC({ latencyHint: 'interactive' });
-          } catch (_) {
-            try { this.ctx = new AC(); } catch (__) {}
-          }
+          try { this.ctx = new AC({ latencyHint: 'interactive' }); }
+          catch (_) { try { this.ctx = new AC(); } catch (__) {} }
         }
       }
       if (this.ctx && !this.decodingStarted) {
@@ -97,18 +151,16 @@
     async _decodeAll() {
       const ac = this.ctx;
       if (!ac) return;
-      for (const [key, relPath] of Object.entries(this.sources)) {
+      for (const [key, relPath] of Object.entries(SOUND_FILES)) {
         try {
           const resp = await fetch(relPath);
           const ab = await resp.arrayBuffer();
-          // Callback-compatible decodeAudioData for older iOS Safari
           const buf = await new Promise((resolve, reject) => {
             const p = ac.decodeAudioData(ab.slice(0), resolve, reject);
             if (p && typeof p.then === 'function') p.then(resolve, reject);
           });
           this.buffers[key] = buf;
         } catch (_) {
-          // Fallback to HTMLAudio for this key if decode fails
           if (!this.pools[key]) {
             const a = new Audio(relPath);
             a.preload = 'auto';
@@ -129,7 +181,6 @@
           if (p && typeof p.catch === 'function') p.catch(() => {});
         }
         if (!this.unlocked) {
-          // Play 1-sample silent buffer synchronously in user gesture to unlock iOS/WeChat WebAudio
           const silent = ac.createBuffer(1, 1, 22050);
           const node = ac.createBufferSource();
           node.buffer = silent;
@@ -145,13 +196,10 @@
       window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
       window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
       window.addEventListener('mousedown', onGesture, { passive: true, capture: true });
-      window.addEventListener('click', onGesture, { passive: true, capture: true });
     }
 
-    play(key, volume = 0.85, rate = 1.0) {
+    play(key, volume = 0.8, rate = 1.0) {
       if (this.muted) return;
-
-      // Primary path for Web / Mobile browsers: zero-latency AudioBufferSourceNode
       if (!this.preferHtmlAudio) {
         const ac = this._ensureCtx();
         if (ac) {
@@ -161,24 +209,22 @@
           const buf = this.buffers[key];
           if (buf) {
             try {
-              const srcNode = ac.createBufferSource();
-              srcNode.buffer = buf;
-              srcNode.playbackRate.value = rate;
-              const gainNode = ac.createGain();
-              gainNode.gain.value = Math.max(0, Math.min(1, volume));
-              srcNode.connect(gainNode);
-              gainNode.connect(ac.destination);
-              srcNode.start(0);
+              const src = ac.createBufferSource();
+              src.buffer = buf;
+              src.playbackRate.value = clamp(rate, 0.55, 1.75);
+              const gain = ac.createGain();
+              gain.gain.value = clamp(volume, 0, 1);
+              src.connect(gain);
+              gain.connect(ac.destination);
+              src.start(0);
               return;
             } catch (_) {}
           }
         }
       }
-
-      // Douyin Xiaozhan native adapter path or fallback HTMLAudio pool
       let pool = this.pools[key];
       if (!pool) {
-        const src = this.sources[key];
+        const src = SOUND_FILES[key];
         if (!src) return;
         const a = new Audio(src);
         a.preload = 'auto';
@@ -190,1101 +236,454 @@
       this.indices[key] = idx + 1;
       const audio = pool[idx];
       try {
-        audio.volume = Math.max(0, Math.min(1, volume));
+        audio.volume = clamp(volume, 0, 1);
         audio.currentTime = 0;
         const p = audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (_) {}
     }
 
-    playPop(combo = 0) {
-      const keys = ['pop1', 'pop2', 'pop3'];
-      const pitchShift = 0.96 + (combo % 6) * 0.025;
-      this.play(keys[combo % 3], 0.85, pitchShift);
+    playCrack(intensity = 1) {
+      const keys = ['wax_crack_1', 'wax_crack_2', 'wax_crack_3'];
+      const k = keys[Math.floor(Math.random() * keys.length)];
+      this.play(k, clamp(0.65 + intensity * 0.3, 0, 0.98), 0.92 + Math.random() * 0.22);
+    }
+
+    playBag(intensity = 0.7) {
+      const k = Math.random() > 0.5 ? 'bag_crinkle_1' : 'bag_crinkle_2';
+      this.play(k, clamp(0.38 + intensity * 0.32, 0, 0.8), 0.9 + Math.random() * 0.24);
     }
   }
 
   const sfx = new SoundManager();
 
-  // ---------- Utility Helpers ----------
-  function clamp(v, min, max) {
-    return v < min ? min : v > max ? max : v;
-  }
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-  function dist(x1, y1, x2, y2) {
-    return Math.hypot(x2 - x1, y2 - y1);
-  }
-  function rand(min, max) {
-    return min + Math.random() * (max - min);
-  }
-  function hitRect(px, py, r) {
-    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
-  }
-  function drawRoundRect(x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rr, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rr);
-    ctx.arcTo(x + w, y + h, x, y + h, rr);
-    ctx.arcTo(x, y + h, x, y, rr);
-    ctx.arcTo(x, y, x + w, y, rr);
-    ctx.closePath();
+  function haptic(ms = 8) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch (_) {}
   }
 
-  // ---------- Game State ----------
-  const MATERIALS = [
-    { id: 'jelly', label: '果冻', color: '#ff5eb8', accent: '#62f5ff' },
-    { id: 'bubble', label: '气泡', color: '#7cf5ff', accent: '#d87bff' },
-    { id: 'woodfish', label: '木鱼', color: '#ffd466', accent: '#48f7b8' },
-    { id: 'slime', label: '史莱姆', color: '#45f7b0', accent: '#6ea8ff' },
+  // ---------- Toy Definitions & Physics Profiles ----------
+  const TOYS = [
+    {
+      id: 'catpaw',
+      name: '粉嫩猫爪',
+      subtitle: 'Taba 超软硅胶 · 戳肉垫',
+      short: '猫爪',
+      bgTop: '#fff4f6',
+      bgBot: '#fce2e9',
+      accent: '#f0789c',
+      shadowRgb: [195, 118, 140],
+      sssRgb: [255, 175, 200],
+      physics: {
+        kRestore: 15.0,
+        kSpread: 30.0,
+        damping: 0.87,
+        latRestore: 11.5,
+        latSpread: 26.0,
+        latDamp: 0.85,
+        pressStrength: 0.78,
+        dragStick: 0.52,
+        zScale: 13.5,
+        pressSfx: 'silicone_press',
+        releaseSfx: 'silicone_release',
+      },
+    },
+    {
+      id: 'daifuku',
+      name: '草莓大福',
+      subtitle: '软糯慢回弹 · 留指印',
+      short: '大福',
+      bgTop: '#fff8f1',
+      bgBot: '#fae8da',
+      accent: '#e67474',
+      shadowRgb: [186, 134, 112],
+      sssRgb: [255, 224, 212],
+      physics: {
+        kRestore: 1.55,
+        kSpread: 6.5,
+        damping: 0.78,
+        latRestore: 2.6,
+        latSpread: 14.0,
+        latDamp: 0.80,
+        pressStrength: 0.88,
+        dragStick: 0.36,
+        zScale: 14.5,
+        pressSfx: 'foam_squish',
+        releaseSfx: null,
+      },
+    },
+    {
+      id: 'crisp',
+      name: '脆皮爆浆',
+      subtitle: '咔嚓碎蜡壳 · 软糯流心',
+      short: '脆皮',
+      bgTop: '#f5f2ff',
+      bgBot: '#e8e0fa',
+      accent: '#9174e8',
+      shadowRgb: [132, 112, 178],
+      sssRgb: [255, 196, 175],
+      physics: {
+        kRestore: 11.5,
+        kSpread: 32.0,
+        damping: 0.86,
+        latRestore: 10.5,
+        latSpread: 24.0,
+        latDamp: 0.84,
+        pressStrength: 0.84,
+        dragStick: 0.48,
+        zScale: 14.0,
+        pressSfx: 'silicone_press',
+        releaseSfx: 'silicone_release',
+      },
+    },
+    {
+      id: 'pudding',
+      name: '焦糖布丁',
+      subtitle: 'Duang~ Q弹果冻波纹',
+      short: '布丁',
+      bgTop: '#fff9eb',
+      bgBot: '#fae9c5',
+      accent: '#d98c38',
+      shadowRgb: [176, 132, 74],
+      sssRgb: [255, 222, 132],
+      physics: {
+        kRestore: 24.0,
+        kSpread: 54.0,
+        damping: 0.945,
+        latRestore: 20.0,
+        latSpread: 38.0,
+        latDamp: 0.925,
+        pressStrength: 0.72,
+        dragStick: 0.42,
+        zScale: 13.5,
+        pressSfx: 'pudding_boing',
+        releaseSfx: 'pudding_boing',
+      },
+    },
   ];
 
+  // Feel overrides so user can tune softness on any toy
+  const FEEL_MODES = [
+    { id: 'default', label: '原厂手感' },
+    { id: 'slow', label: '超慢回弹' },
+    { id: 'jiggly', label: '超级Q弹' },
+  ];
+
+  // ---------- 2.5D Soft-Body Grid Arrays ----------
+  const restH = new Float32Array(N);
+  const maskMap = new Float32Array(N);
+  const baseR = new Float32Array(N);
+  const baseG = new Float32Array(N);
+  const baseB = new Float32Array(N);
+  const innerR = new Float32Array(N);
+  const innerG = new Float32Array(N);
+  const innerB = new Float32Array(N);
+  const glossMap = new Float32Array(N);
+  const sssMap = new Float32Array(N);
+  const shellMap = new Float32Array(N);
+  const crackNoise = new Float32Array(N);
+
+  const defH = new Float32Array(N);
+  const velH = new Float32Array(N);
+  const dispX = new Float32Array(N);
+  const dispY = new Float32Array(N);
+  const velX = new Float32Array(N);
+  const velY = new Float32Array(N);
+  const nextDefH = new Float32Array(N);
+  const nextDispX = new Float32Array(N);
+  const nextDispY = new Float32Array(N);
+
+  // Precompute organic fracture noise once
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const i = y * GRID + x;
+      const n1 = valueNoise(x * 0.16, y * 0.16);
+      const n2 = valueNoise(x * 0.38 + 11.3, y * 0.38 + 7.1);
+      crackNoise[i] = n1 * 0.65 + n2 * 0.35;
+    }
+  }
+
+  // ---------- App State ----------
   const state = {
     time: 0,
-    material: 'jelly',
-    mode: 'challenge', // 'challenge' (30s) | 'free' (endless)
-    started: false,
-    finished: false,
-    timeLeft: 30.0,
-    score: 0,
-    displayScore: 0,
-    combo: 0,
-    maxCombo: 0,
-    comboTimer: 0,
-    comboPopScale: 1,
-    fever: 0, // 0..100
-    feverActive: false,
-    feverTimer: 0,
-    autoPlay: false,
-    autoTimer: 0,
-    shake: 0,
-    meritCount: 0,
-    materialHits: { jelly: 0, bubble: 0, woodfish: 0, slime: 0 },
-    pointer: { down: false, x: CENTER_X, y: CENTER_Y, prevX: CENTER_X, prevY: CENTER_Y, draggingSlime: false },
-    hintAlpha: 1,
-    resultAnim: 0,
+    toyIndex: 0,
+    feelIndex: 0,
+    bagMode: false,
+    hintAlpha: 1.0,
+    squishCount: 0,
+    totalCompression: 0,
+    shellIntactRatio: 1.0,
+    faceSquint: 0,
+    bagCrinkleEnergy: 0,
+    bagFocusX: CENTER_X,
+    bagFocusY: TOY_CY,
+    rubAccum: 0,
+    crackCooldown: 0,
   };
 
-  // ---------- Ambient Particles / Effects ----------
-  const bgMotes = Array.from({ length: 28 }, () => ({
-    x: rand(0, W),
-    y: rand(0, H),
-    r: rand(1.2, 3.6),
-    vy: rand(-14, -4),
-    vx: rand(-5, 5),
-    alpha: rand(0.15, 0.5),
-    hue: rand(180, 330),
-  }));
+  // Multi-touch active pointer map: id -> { x, y, gx, gy, prevGx, prevGy, holdTime, onToy }
+  const pointers = new Map();
 
-  const particles = [];
-  const ripples = [];
-  const floatTexts = [];
-  const confetti = [];
-
-  function spawnRipple(x, y, color, maxR = 78) {
-    ripples.push({ x, y, r: 8, maxR, alpha: 0.95, color });
-  }
-
-  let floatLane = 0;
-  function spawnFloatText(x, y, text, color = '#ffffff', size = 22) {
-    // Spread rapid popups cleanly across 3 horizontal lanes and avoid vertical overlap
-    const laneOffsets = [-38, 0, 38];
-    let fx = clamp(x + laneOffsets[floatLane % 3] + rand(-8, 8), 72, W - 72);
-    let fy = y;
-    floatLane += 1;
-    for (const existing of floatTexts) {
-      if (Math.abs(existing.x - fx) < 76 && Math.abs(existing.y - fy) < 28) {
-        fy -= 28;
-      }
-    }
-    fy = Math.max(216, fy);
-    floatTexts.push({
-      x: fx,
-      y: fy,
-      vy: -64,
-      text,
-      color,
-      size,
-      life: 0.92,
-      maxLife: 0.92,
-      scale: 0.62,
-    });
-  }
-
-  function spawnBurst(x, y, colors, count = 14, speedMin = 70, speedMax = 240, shape = 'circle') {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + rand(-0.22, 0.22);
-      const spd = rand(speedMin, speedMax);
-      particles.push({
-        x,
-        y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - rand(10, 50),
-        size: rand(3.2, 8.2),
-        color: colors[i % colors.length],
-        life: rand(0.45, 0.85),
-        maxLife: 0.85,
-        rot: rand(0, Math.PI * 2),
-        vrot: rand(-8, 8),
-        shape: i % 3 === 0 ? 'star' : shape,
-      });
-    }
-  }
-
-  function spawnConfetti() {
-    confetti.length = 0;
-    const palette = ['#ff5eb8', '#62f5ff', '#ffd466', '#45f7b0', '#b784ff', '#ffffff'];
-    for (let i = 0; i < 65; i++) {
-      confetti.push({
-        x: rand(30, W - 30),
-        y: rand(-120, 140),
-        vx: rand(-65, 65),
-        vy: rand(80, 220),
-        w: rand(6, 12),
-        h: rand(4, 8),
-        rot: rand(0, Math.PI * 2),
-        vrot: rand(-9, 9),
-        color: palette[i % palette.length],
-      });
-    }
-  }
-
-  // ---------- Score & Combo Engine ----------
-  function registerHit(x, y, basePoints, matId, customText, textColor) {
-    if (state.finished) return;
-    if (!state.started) {
-      state.started = true;
-    }
-    state.hintAlpha = Math.max(0, state.hintAlpha - 0.5);
-    state.combo += 1;
-    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
-    state.comboTimer = 2.0;
-    state.comboPopScale = 1.38;
-    state.materialHits[matId] = (state.materialHits[matId] || 0) + 1;
-
-    const mult = (state.feverActive ? 2 : 1) * (1 + Math.min(2.0, Math.floor(state.combo / 10) * 0.25));
-    const pts = Math.round(basePoints * mult);
-    state.score += pts;
-
-    if (!state.feverActive) {
-      state.fever = Math.min(100, state.fever + (basePoints >= 50 ? 11 : 4.2));
-      if (state.fever >= 100) {
-        triggerFever();
-      }
-    }
-
-    const label = customText || `+${pts}`;
-    spawnFloatText(x, y - 16, label, textColor || (state.feverActive ? '#ffe66d' : '#ffffff'), customText ? 21 : 20);
-  }
-
-  function triggerFever() {
-    state.feverActive = true;
-    state.feverTimer = 5.5;
-    state.shake = 10;
-    sfx.play('fever', 0.9);
-    spawnRipple(CENTER_X, CENTER_Y, '#ffe66d', 230);
-    spawnBurst(CENTER_X, CENTER_Y, ['#ff5eb8', '#62f5ff', '#ffe66d', '#45f7b0'], 28, 120, 340, 'star');
-    spawnFloatText(CENTER_X, CENTER_Y - 120, '🌈 狂热解压 x2 !', '#ffe66d', 28);
-  }
-
-  // ---------- MATERIAL 1: 脆皮果冻 (24-Node Soft-Body + Outer Ring Bubbles) ----------
-  const JELLY_NODES = 24;
-  const JELLY_RADIUS = 104;
-  const jelly = {
-    cx: CENTER_X,
-    cy: CENTER_Y - 6,
-    nodes: [],
-    shellHp: 3, // 3..0 crisp sugar shell integrity
-    shellRegenTimer: 0,
-    squintTimer: 0,
-    blinkTimer: 2.5,
-    blinking: false,
-    ringBubbles: [],
-  };
-
-  function initJelly() {
-    jelly.nodes = [];
-    for (let i = 0; i < JELLY_NODES; i++) {
-      const ang = (Math.PI * 2 * i) / JELLY_NODES;
-      // Squircle shape (n=3.4) for juicy jelly cube look
-      const ca = Math.cos(ang);
-      const sa = Math.sin(ang);
-      const r = JELLY_RADIUS / Math.pow(Math.pow(Math.abs(ca), 3.4) + Math.pow(Math.abs(sa), 3.4), 1 / 3.4);
-      const bx = jelly.cx + ca * r;
-      const by = jelly.cy + sa * r;
-      jelly.nodes.push({ x: bx, y: by, bx, by, vx: 0, vy: 0 });
-    }
-    // 10 decorative interactive iridescent bubbles framing the jelly cube
-    const ringAngles = [
-      -2.55, -2.05, -1.08, -0.58,
-      -0.12, 0.42, 0.96, 2.18, 2.72, 3.26
-    ];
-    jelly.ringBubbles = ringAngles.map((ang, i) => {
-      const rad = i % 2 === 0 ? 172 : 162;
-      return {
-        x: jelly.cx + Math.cos(ang) * rad * 0.96,
-        y: jelly.cy + Math.sin(ang) * rad * 1.06,
-        baseX: jelly.cx + Math.cos(ang) * rad * 0.96,
-        baseY: jelly.cy + Math.sin(ang) * rad * 1.06,
-        r: rand(22, 30),
-        phase: rand(0, Math.PI * 2),
-        popped: false,
-        respawn: 0,
-        scale: 1,
-        hue: (i * 36 + 180) % 360,
-      };
-    });
-  }
-  initJelly();
-
-  function squishJelly(px, py, strength = 1.0, isDrag = false) {
-    let hit = false;
-    for (const n of jelly.nodes) {
-      const dx = n.x - px;
-      const dy = n.y - py;
-      const d = Math.hypot(dx, dy);
-      if (d < 135) {
-        hit = true;
-        const falloff = Math.pow(1 - d / 135, 1.4);
-        const nx = d > 1 ? dx / d : 0;
-        const ny = d > 1 ? dy / d : 0;
-        // Push outward/inward for real soft-body ripple
-        const push = (isDrag ? 160 : 540) * falloff * strength;
-        n.vx += nx * push + (jelly.cx - px) * 0.65 * falloff;
-        n.vy += ny * push + (jelly.cy - py) * 0.65 * falloff;
-      }
-    }
-    if (!hit) return false;
-
-    jelly.squintTimer = 0.34;
-    if (!isDrag) {
-      state.shake = Math.max(state.shake, 4.5);
-      spawnRipple(px, py, '#62f5ff', 85);
-      if (jelly.shellHp > 0) {
-        jelly.shellHp -= 1;
-        if (jelly.shellHp === 0) {
-          // Crisp shell shatter!
-          sfx.play('crack', 0.95);
-          jelly.shellRegenTimer = 3.2;
-          state.shake = 8.5;
-          spawnBurst(jelly.cx, jelly.cy, ['#ffffff', '#9df9ff', '#ffb3e6', '#ffe66d'], 24, 110, 310, 'shard');
-          registerHit(px, py, 80, 'jelly', '✨ 脆皮暴击 +80', '#ffe66d');
-        } else {
-          sfx.play('crack', 0.72);
-          sfx.play('jelly', 0.65);
-          spawnBurst(px, py, ['#ffffff', '#9df9ff', '#ff77c8'], 10, 60, 180, 'shard');
-          registerHit(px, py, 25, 'jelly', '咔嚓!', '#9df9ff');
-        }
-      } else {
-        sfx.play('jelly', 0.88);
-        spawnBurst(px, py, ['#ff6ec7', '#62f5ff', '#ffe66d', '#ffffff'], 12, 65, 195, 'circle');
-        registerHit(px, py, 18, 'jelly');
-      }
-    }
-    return true;
-  }
-
-  function updateJelly(dt) {
-    const t = state.time;
-    // Breathing idle animation
-    const breathe = 1 + Math.sin(t * 2.6) * 0.025;
-    // Spring-mass physics
-    const kBase = 155;
-    const kNeighbor = 95;
-    const damping = Math.pow(0.06, dt);
-
-    for (let i = 0; i < JELLY_NODES; i++) {
-      const n = jelly.nodes[i];
-      const prev = jelly.nodes[(i - 1 + JELLY_NODES) % JELLY_NODES];
-      const next = jelly.nodes[(i + 1) % JELLY_NODES];
-      const targetX = jelly.cx + (n.bx - jelly.cx) * breathe;
-      const targetY = jelly.cy + (n.by - jelly.cy) * breathe;
-
-      let fx = (targetX - n.x) * kBase;
-      let fy = (targetY - n.y) * kBase;
-
-      // Neighbor spring smoothing (keeps surface silky & rubbery)
-      const midX = (prev.x + next.x) * 0.5;
-      const midY = (prev.y + next.y) * 0.5;
-      const restMidX = (prev.bx + next.bx) * 0.5;
-      const restMidY = (prev.by + next.by) * 0.5;
-      fx += ((midX - n.x) - (restMidX - n.bx)) * kNeighbor;
-      fy += ((midY - n.y) - (restMidY - n.by)) * kNeighbor;
-
-      n.vx = (n.vx + fx * dt) * damping;
-      n.vy = (n.vy + fy * dt) * damping;
-    }
-    for (const n of jelly.nodes) {
-      n.x += n.vx * dt;
-      n.y += n.vy * dt;
-    }
-
-    if (jelly.squintTimer > 0) jelly.squintTimer -= dt;
-    jelly.blinkTimer -= dt;
-    if (jelly.blinkTimer <= 0) {
-      jelly.blinking = !jelly.blinking;
-      jelly.blinkTimer = jelly.blinking ? 0.13 : rand(2.2, 4.4);
-    }
-
-    if (jelly.shellHp === 0) {
-      jelly.shellRegenTimer -= dt;
-      if (jelly.shellRegenTimer <= 0) {
-        jelly.shellHp = 3;
-        spawnRipple(jelly.cx, jelly.cy, '#9df9ff', 135);
-      }
-    }
-
-    // Surrounding ring bubbles
-    for (const b of jelly.ringBubbles) {
-      b.x = b.baseX + Math.cos(t * 1.4 + b.phase) * 5;
-      b.y = b.baseY + Math.sin(t * 1.8 + b.phase) * 6;
-      if (b.popped) {
-        b.respawn -= dt;
-        if (b.respawn <= 0) {
-          b.popped = false;
-          b.scale = 0.05;
-        }
-      } else if (b.scale < 1) {
-        b.scale = Math.min(1, b.scale + dt * 4.2);
-      }
-    }
-  }
-
-  function drawJelly() {
-    // 1. Draw surrounding iridescent bubbles
-    for (const b of jelly.ringBubbles) {
-      if (!b.popped) drawSoapBubble(b.x, b.y, b.r * b.scale, b.hue, false);
-    }
-
-    // 2. Soft floor glow shadow
-    ctx.save();
-    const glow = ctx.createRadialGradient(jelly.cx, jelly.cy + 16, 20, jelly.cx, jelly.cy + 16, 158);
-    glow.addColorStop(0, state.feverActive ? 'rgba(255, 224, 102, 0.42)' : 'rgba(255, 94, 184, 0.36)');
-    glow.addColorStop(0.6, 'rgba(98, 245, 255, 0.14)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(jelly.cx, jelly.cy + 16, 158, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3. Smooth closed quadratic spline around the 24 soft-body nodes
-    const traceSoftBody = (scale = 1, ox = 0, oy = 0) => {
-      const pts = jelly.nodes.map((n) => ({
-        x: jelly.cx + (n.x - jelly.cx) * scale + ox,
-        y: jelly.cy + (n.y - jelly.cy) * scale + oy,
-      }));
-      ctx.beginPath();
-      const firstMidX = (pts[pts.length - 1].x + pts[0].x) * 0.5;
-      const firstMidY = (pts[pts.length - 1].y + pts[0].y) * 0.5;
-      ctx.moveTo(firstMidX, firstMidY);
-      for (let i = 0; i < pts.length; i++) {
-        const next = pts[(i + 1) % pts.length];
-        const mx = (pts[i].x + next.x) * 0.5;
-        const my = (pts[i].y + next.y) * 0.5;
-        ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
-      }
-      ctx.closePath();
+  // Subtle decorative particles (wax shards, micro-glitters)
+  const shards = [];
+  const sparkles = Array.from({ length: 18 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 2 + 0.3;
+    const rad = 0.08 + ((i * 37) % 100) / 100 * 0.25;
+    return {
+      nx: Math.cos(a) * rad,
+      ny: Math.sin(a) * rad + 0.03,
+      size: 2.0 + (i % 3) * 1.1,
+      phase: i * 1.3,
     };
+  });
 
-    // Main translucent jelly body
-    traceSoftBody(1, 0, 0);
-    const bodyGrad = ctx.createLinearGradient(jelly.cx - 110, jelly.cy - 110, jelly.cx + 110, jelly.cy + 110);
-    if (state.feverActive) {
-      bodyGrad.addColorStop(0, 'rgba(130, 250, 255, 0.92)');
-      bodyGrad.addColorStop(0.5, 'rgba(255, 110, 205, 0.92)');
-      bodyGrad.addColorStop(1, 'rgba(255, 224, 102, 0.92)');
-    } else {
-      bodyGrad.addColorStop(0, 'rgba(116, 245, 255, 0.86)');
-      bodyGrad.addColorStop(0.35, 'rgba(255, 128, 208, 0.88)');
-      bodyGrad.addColorStop(0.75, 'rgba(246, 72, 166, 0.92)');
-      bodyGrad.addColorStop(1, 'rgba(148, 86, 255, 0.92)');
-    }
-    ctx.fillStyle = bodyGrad;
-    ctx.fill();
-
-    // Rim lighting
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.stroke();
-
-    // Inner subsurface translucent core (gives 3D jelly cube depth)
-    traceSoftBody(0.72, 0, 4);
-    const coreGrad = ctx.createRadialGradient(jelly.cx - 22, jelly.cy - 26, 8, jelly.cx, jelly.cy, 85);
-    coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-    coreGrad.addColorStop(0.55, 'rgba(255, 122, 204, 0.28)');
-    coreGrad.addColorStop(1, 'rgba(98, 245, 255, 0.12)');
-    ctx.fillStyle = coreGrad;
-    ctx.fill();
-
-    // Glossy top-left specular crescent
-    ctx.save();
-    traceSoftBody(0.95, 0, 0);
-    ctx.clip();
-    const specGrad = ctx.createLinearGradient(jelly.cx - 95, jelly.cy - 105, jelly.cx + 20, jelly.cy + 10);
-    specGrad.addColorStop(0, 'rgba(255,255,255,0.68)');
-    specGrad.addColorStop(0.45, 'rgba(255,255,255,0.12)');
-    specGrad.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = specGrad;
-    ctx.beginPath();
-    ctx.ellipse(jelly.cx - 34, jelly.cy - 62, 62, 24, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Crisp Sugar Shell glaze + crack lines when shellHp > 0
-    if (jelly.shellHp > 0) {
-      ctx.strokeStyle = 'rgba(220, 252, 255, 0.55)';
-      ctx.lineWidth = 2.2;
-      if (jelly.shellHp <= 2) {
-        // Draw sparkling sugar crack lines
-        ctx.beginPath();
-        ctx.moveTo(jelly.cx - 65, jelly.cy - 55);
-        ctx.lineTo(jelly.cx - 28, jelly.cy - 22);
-        ctx.lineTo(jelly.cx - 42, jelly.cy + 12);
-        ctx.moveTo(jelly.cx - 28, jelly.cy - 22);
-        ctx.lineTo(jelly.cx + 8, jelly.cy - 34);
-        ctx.stroke();
-      }
-      if (jelly.shellHp === 1) {
-        ctx.beginPath();
-        ctx.moveTo(jelly.cx + 58, jelly.cy - 40);
-        ctx.lineTo(jelly.cx + 24, jelly.cy + 4);
-        ctx.lineTo(jelly.cx + 46, jelly.cy + 48);
-        ctx.moveTo(jelly.cx + 24, jelly.cy + 4);
-        ctx.lineTo(jelly.cx - 12, jelly.cy + 36);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-
-    // Crisp shell status mini badge right above jelly
-    if (jelly.shellHp > 0) {
-      ctx.font = 'bold 12px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(205, 250, 255, 0.85)';
-      const dots = '◆'.repeat(jelly.shellHp) + '◇'.repeat(3 - jelly.shellHp);
-      ctx.fillText(`脆皮糖壳 ${dots}`, jelly.cx, jelly.cy - 122);
-    }
-
-    // 4. Cute reactive kawaii face (tracks average node center)
-    let avgX = 0, avgY = 0;
-    for (const n of jelly.nodes) { avgX += n.x; avgY += n.y; }
-    avgX /= JELLY_NODES;
-    avgY /= JELLY_NODES;
-
-    // Rosy cheeks
-    ctx.fillStyle = 'rgba(255, 92, 168, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(avgX - 38, avgY + 12, 13, 7, 0, 0, Math.PI * 2);
-    ctx.ellipse(avgX + 38, avgY + 12, 13, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eyes
-    ctx.strokeStyle = '#2d114d';
-    ctx.fillStyle = '#2d114d';
-    ctx.lineWidth = 3.6;
-    ctx.lineCap = 'round';
-    if (jelly.squintTimer > 0) {
-      // Happy > < squint when squished!
-      ctx.beginPath();
-      ctx.moveTo(avgX - 32, avgY - 12);
-      ctx.lineTo(avgX - 20, avgY - 5);
-      ctx.lineTo(avgX - 32, avgY + 2);
-      ctx.moveTo(avgX + 32, avgY - 12);
-      ctx.lineTo(avgX + 20, avgY - 5);
-      ctx.lineTo(avgX + 32, avgY + 2);
-      ctx.stroke();
-    } else if (jelly.blinking) {
-      ctx.beginPath();
-      ctx.moveTo(avgX - 32, avgY - 5);
-      ctx.lineTo(avgX - 18, avgY - 5);
-      ctx.moveTo(avgX + 18, avgY - 5);
-      ctx.lineTo(avgX + 32, avgY - 5);
-      ctx.stroke();
-    } else {
-      for (const side of [-1, 1]) {
-        const ex = avgX + side * 25;
-        const ey = avgY - 6;
-        ctx.beginPath();
-        ctx.arc(ex, ey, 8.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(ex - 2.6, ey - 2.6, 3.1, 0, Math.PI * 2);
-        ctx.arc(ex + 2.5, ey + 2.2, 1.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#2d114d';
-      }
-    }
-    // Cute mouth
-    ctx.beginPath();
-    if (jelly.squintTimer > 0) {
-      ctx.arc(avgX, avgY + 8, 9, 0, Math.PI);
-    } else {
-      ctx.arc(avgX - 5, avgY + 9, 5, 0.1 * Math.PI, 0.9 * Math.PI);
-      ctx.arc(avgX + 5, avgY + 9, 5, 0.1 * Math.PI, 0.9 * Math.PI);
-    }
-    ctx.stroke();
-    ctx.restore();
+  function currentToy() {
+    return TOYS[state.toyIndex];
   }
 
-  // ---------- MATERIAL 2: 彩虹解压泡泡膜 (5×6 Honeycomb) ----------
-  const bubblePad = {
-    cells: [],
-    clearedWaves: 0,
-    refillTimer: 0,
-  };
-
-  function initBubblePad() {
-    bubblePad.cells = [];
-    const cols = 5;
-    const rows = 6;
-    const spacingX = 70;
-    const spacingY = 60;
-    const startY = 264;
-    const goldIndex = Math.floor(Math.random() * cols * rows);
-    let idx = 0;
-    for (let r = 0; r < rows; r++) {
-      const offsetX = r % 2 === 1 ? spacingX * 0.32 : -spacingX * 0.16;
-      const startX = CENTER_X - ((cols - 1) * spacingX) / 2 + offsetX;
-      for (let c = 0; c < cols; c++) {
-        bubblePad.cells.push({
-          x: startX + c * spacingX,
-          y: startY + r * spacingY,
-          r: 28,
-          popped: false,
-          scale: 0.05,
-          delay: (r * 0.045) + (c * 0.025),
-          hue: (r * 42 + c * 28 + 190) % 360,
-          golden: idx === goldIndex,
-        });
-        idx++;
-      }
-    }
-  }
-  initBubblePad();
-
-  function popBubbleAt(px, py) {
-    let poppedAny = false;
-    for (const b of bubblePad.cells) {
-      if (!b.popped && b.scale > 0.5 && dist(px, py, b.x, b.y) <= b.r + 6) {
-        b.popped = true;
-        poppedAny = true;
-        sfx.playPop(state.combo);
-        spawnRipple(b.x, b.y, b.golden ? '#ffe66d' : `hsl(${b.hue}, 95%, 72%)`, 62);
-        spawnBurst(
-          b.x,
-          b.y,
-          b.golden ? ['#ffe66d', '#ffffff', '#ff9f43'] : [`hsl(${b.hue}, 95%, 72%)`, '#ffffff', '#62f5ff'],
-          b.golden ? 18 : 10,
-          60,
-          190
-        );
-        if (b.golden) {
-          state.shake = 6;
-          registerHit(b.x, b.y, 100, 'bubble', '⭐ 金泡暴击 +100', '#ffe66d');
-        } else {
-          registerHit(b.x, b.y, 16, 'bubble');
-        }
-      }
-    }
-    if (poppedAny && bubblePad.cells.every((c) => c.popped)) {
-      bubblePad.clearedWaves += 1;
-      bubblePad.refillTimer = 0.55;
-      sfx.play('fever', 0.85);
-      state.shake = 7.5;
-      spawnBurst(CENTER_X, CENTER_Y, ['#62f5ff', '#ff5eb8', '#ffe66d', '#45f7b0'], 24, 100, 300, 'star');
-      registerHit(CENTER_X, CENTER_Y - 20, 300, 'bubble', '🎉 全屏清零 +300!', '#ffe66d');
-    }
-    return poppedAny;
-  }
-
-  function updateBubblePad(dt) {
-    if (bubblePad.refillTimer > 0) {
-      bubblePad.refillTimer -= dt;
-      if (bubblePad.refillTimer <= 0) initBubblePad();
-    }
-    for (const b of bubblePad.cells) {
-      if (b.delay > 0) {
-        b.delay -= dt;
-      } else if (!b.popped && b.scale < 1) {
-        b.scale = Math.min(1, b.scale + dt * 5.2);
-      }
-    }
-  }
-
-  function drawSoapBubble(x, y, r, hue, golden) {
-    if (r <= 1) return;
-    ctx.save();
-    const grad = ctx.createRadialGradient(x - r * 0.32, y - r * 0.32, r * 0.08, x, y, r);
-    if (golden) {
-      grad.addColorStop(0, 'rgba(255, 255, 240, 0.92)');
-      grad.addColorStop(0.45, 'rgba(255, 214, 70, 0.55)');
-      grad.addColorStop(0.85, 'rgba(255, 140, 40, 0.65)');
-      grad.addColorStop(1, 'rgba(255, 245, 180, 0.95)');
-    } else {
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
-      grad.addColorStop(0.55, `hsla(${hue}, 90%, 65%, 0.16)`);
-      grad.addColorStop(0.84, `hsla(${(hue + 55) % 360}, 95%, 72%, 0.44)`);
-      grad.addColorStop(1, `hsla(${(hue + 110) % 360}, 100%, 85%, 0.85)`);
-    }
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Iridescent rim
-    ctx.lineWidth = golden ? 2.4 : 1.6;
-    ctx.strokeStyle = golden ? 'rgba(255, 242, 160, 0.92)' : `hsla(${hue}, 100%, 82%, 0.72)`;
-    ctx.stroke();
-
-    // Glossy specular crescent
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-    ctx.beginPath();
-    ctx.ellipse(x - r * 0.34, y - r * 0.34, r * 0.28, r * 0.13, -0.75, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Secondary bottom-right reflection dot
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.beginPath();
-    ctx.arc(x + r * 0.34, y + r * 0.36, r * 0.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (golden) {
-      ctx.fillStyle = '#fff9d6';
-      ctx.font = `bold ${Math.round(r * 0.8)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('★', x, y + 1);
-    }
-    ctx.restore();
-  }
-
-  function drawBubblePad() {
-    // Glass tray backdrop
-    ctx.save();
-    drawRoundRect(26, 224, W - 52, 386, 28);
-    ctx.fillStyle = 'rgba(28, 20, 62, 0.52)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(130, 220, 255, 0.24)';
-    ctx.stroke();
-
-    for (const b of bubblePad.cells) {
-      if (b.popped) {
-        // Sunken dimple socket
-        ctx.fillStyle = 'rgba(12, 8, 30, 0.42)';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * 0.72, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      } else {
-        drawSoapBubble(b.x, b.y, b.r * b.scale, b.hue, b.golden);
-      }
-    }
-    ctx.restore();
-  }
-
-  // ---------- MATERIAL 3: 赛博电子木鱼 (Zen Percussion) ----------
-  const ZEN_PHRASES = [
-    '功德 +1', '功德 +1', '焦虑 -99', '好运 +1',
-    '水逆退散', '暴富 +1', '烦恼清零', '情绪稳定 +10'
-  ];
-
-  const woodfish = {
-    cx: CENTER_X,
-    cy: CENTER_Y + 20,
-    scaleX: 1,
-    scaleY: 1,
-    malletAngle: -0.55,
-    malletVel: 0,
-    glow: 0,
-    holdTimer: 0,
-  };
-
-  function strikeWoodfish(px, py) {
-    woodfish.scaleX = 1.18;
-    woodfish.scaleY = 0.84;
-    woodfish.malletAngle = 0.05;
-    woodfish.glow = 1.0;
-    state.meritCount += 1;
-    state.shake = Math.max(state.shake, 3.8);
-
-    const isCrit = state.meritCount % 10 === 0;
-    sfx.play('woodfish', isCrit ? 0.98 : 0.84);
-    spawnRipple(woodfish.cx, woodfish.cy, isCrit ? '#ffe66d' : '#48f7b8', isCrit ? 175 : 130);
-    spawnBurst(
-      woodfish.cx,
-      woodfish.cy - 28,
-      isCrit ? ['#ffe66d', '#ffffff', '#ff9f43'] : ['#48f7b8', '#62f5ff', '#ffe66d'],
-      isCrit ? 18 : 9,
-      70,
-      200,
-      'star'
-    );
-    const phrase = isCrit ? '✨ 暴击 功德 +10' : ZEN_PHRASES[state.meritCount % ZEN_PHRASES.length];
-    registerHit(
-      px || woodfish.cx,
-      (py || woodfish.cy) - 55,
-      isCrit ? 60 : 20,
-      'woodfish',
-      phrase,
-      isCrit ? '#ffe66d' : '#7efce0'
-    );
-  }
-
-  function updateWoodfish(dt) {
-    woodfish.scaleX = lerp(woodfish.scaleX, 1, Math.min(1, dt * 14));
-    woodfish.scaleY = lerp(woodfish.scaleY, 1, Math.min(1, dt * 14));
-    woodfish.malletAngle = lerp(woodfish.malletAngle, -0.58, Math.min(1, dt * 10));
-    woodfish.glow = Math.max(0, woodfish.glow - dt * 2.8);
-
-    // Hold-to-rapid-knock
-    if (state.pointer.down && !state.finished && state.material === 'woodfish') {
-      if (dist(state.pointer.x, state.pointer.y, woodfish.cx, woodfish.cy) < 150) {
-        woodfish.holdTimer += dt;
-        if (woodfish.holdTimer >= 0.19) {
-          woodfish.holdTimer = 0;
-          strikeWoodfish(woodfish.cx, woodfish.cy - 10);
-        }
-      }
-    } else {
-      woodfish.holdTimer = 0;
-    }
-  }
-
-  function drawWoodfish() {
-    ctx.save();
-    // Zen lotus halo behind woodfish
-    const haloR = 135 + woodfish.glow * 28 + Math.sin(state.time * 2.5) * 6;
-    const halo = ctx.createRadialGradient(woodfish.cx, woodfish.cy, 25, woodfish.cx, woodfish.cy, haloR);
-    halo.addColorStop(0, `rgba(72, 247, 184, ${0.28 + woodfish.glow * 0.3})`);
-    halo.addColorStop(0.55, `rgba(255, 212, 102, ${0.15 + woodfish.glow * 0.18})`);
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(woodfish.cx, woodfish.cy, haloR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rotating sacred cyber ring
-    ctx.save();
-    ctx.translate(woodfish.cx, woodfish.cy);
-    ctx.rotate(state.time * 0.35);
-    ctx.strokeStyle = 'rgba(255, 218, 120, 0.25)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([10, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 132, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Woodfish body with squash & stretch
-    ctx.save();
-    ctx.translate(woodfish.cx, woodfish.cy);
-    ctx.scale(woodfish.scaleX, woodfish.scaleY);
-
-    // Base cushion
-    ctx.fillStyle = 'rgba(255, 196, 86, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 74, 96, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 218, 120, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Main sculpted cyber-jade woodfish dome
-    const bodyGrad = ctx.createLinearGradient(-90, -85, 90, 75);
-    bodyGrad.addColorStop(0, '#72ffe0');
-    bodyGrad.addColorStop(0.45, '#19c2a8');
-    bodyGrad.addColorStop(1, '#10586e');
-    ctx.fillStyle = bodyGrad;
-    ctx.beginPath();
-    ctx.moveTo(-104, 24);
-    ctx.bezierCurveTo(-110, -56, -48, -94, 10, -90);
-    ctx.bezierCurveTo(78, -86, 114, -34, 108, 24);
-    ctx.bezierCurveTo(104, 62, 64, 72, 0, 72);
-    ctx.bezierCurveTo(-68, 72, -100, 62, -104, 24);
-    ctx.closePath();
-    ctx.fill();
-
-    // Gold neon rim
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = 'rgba(255, 224, 128, 0.88)';
-    ctx.stroke();
-
-    // Iconic hollow woodfish slit + round resonance hole
-    ctx.fillStyle = '#0c1f30';
-    ctx.beginPath();
-    ctx.moveTo(-98, 24);
-    ctx.quadraticCurveTo(-20, 34, 42, 16);
-    ctx.quadraticCurveTo(-20, 12, -98, 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(44, 14, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffd466';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // Glossy highlight arc
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-    ctx.beginPath();
-    ctx.ellipse(-26, -50, 44, 16, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Articulated Wooden Mallet (top-right pivot)
-    ctx.save();
-    ctx.translate(woodfish.cx + 128, woodfish.cy - 102);
-    ctx.rotate(woodfish.malletAngle);
-    // Handle
-    ctx.strokeStyle = '#f5c77e';
-    ctx.lineWidth = 9;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(-105, 36);
-    ctx.stroke();
-    // Glowing striker head
-    const headGrad = ctx.createRadialGradient(-110, 34, 4, -106, 38, 22);
-    headGrad.addColorStop(0, '#fff7cc');
-    headGrad.addColorStop(0.6, '#ffbe55');
-    headGrad.addColorStop(1, '#d97228');
-    ctx.fillStyle = headGrad;
-    ctx.beginPath();
-    ctx.arc(-106, 38, 21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fff3c4';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-
-    // Live merit counter badge (placed cleanly below woodfish so upward zen popups never overlap it)
-    drawRoundRect(woodfish.cx - 122, woodfish.cy + 112, 244, 30, 15);
-    ctx.fillStyle = 'rgba(20, 18, 48, 0.72)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 218, 120, 0.38)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.font = 'bold 14px "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffe89c';
-    ctx.fillText(`今日功德：${state.meritCount} · 长按连敲`, woodfish.cx, woodfish.cy + 128);
-    ctx.restore();
-  }
-
-  // ---------- MATERIAL 4: 流体荧光史莱姆 (32-Node Viscous Stretchable Blob) ----------
-  const SLIME_NODES = 32;
-  const SLIME_RADIUS = 112;
-  const slime = {
-    cx: CENTER_X,
-    cy: CENTER_Y + 6,
-    nodes: [],
-    glitters: [],
-    pullCooldown: 0,
-  };
-
-  function initSlime() {
-    slime.nodes = [];
-    for (let i = 0; i < SLIME_NODES; i++) {
-      const ang = (Math.PI * 2 * i) / SLIME_NODES;
-      const r = SLIME_RADIUS * (0.94 + 0.08 * Math.sin(ang * 3));
-      const bx = slime.cx + Math.cos(ang) * r;
-      const by = slime.cy + Math.sin(ang) * r;
-      slime.nodes.push({ x: bx, y: by, bx, by, vx: 0, vy: 0 });
-    }
-    slime.glitters = Array.from({ length: 22 }, () => {
-      const a = rand(0, Math.PI * 2);
-      const rad = rand(12, SLIME_RADIUS * 0.72);
+  function getActivePhysics() {
+    const base = currentToy().physics;
+    const feel = FEEL_MODES[state.feelIndex].id;
+    if (feel === 'slow') {
       return {
-        ox: Math.cos(a) * rad,
-        oy: Math.sin(a) * rad,
-        size: rand(2.5, 6.2),
-        color: Math.random() > 0.45 ? '#ffffff' : Math.random() > 0.5 ? '#ffe66d' : '#ff8ae2',
-        phase: rand(0, Math.PI * 2),
+        ...base,
+        kRestore: 1.4,
+        kSpread: 6.5,
+        damping: 0.77,
+        latRestore: 2.4,
+        latDamp: 0.79,
+        pressStrength: 0.90,
       };
-    });
+    }
+    if (feel === 'jiggly') {
+      return {
+        ...base,
+        kRestore: 25.0,
+        kSpread: 56.0,
+        damping: 0.945,
+        latRestore: 21.0,
+        latDamp: 0.925,
+        pressStrength: 0.76,
+      };
+    }
+    return base;
   }
-  initSlime();
 
-  function interactSlime(px, py, isDrag) {
-    let touched = false;
-    for (const n of slime.nodes) {
-      const d = dist(px, py, n.x, n.y);
-      if (d < 130) {
-        touched = true;
-        const falloff = 1 - d / 130;
-        if (isDrag) {
-          // Sticky elastic pull toward finger!
-          n.vx += (px - n.x) * 14 * falloff;
-          n.vy += (py - n.y) * 14 * falloff;
-        } else {
-          // Wet poke ripple outward
-          const ang = Math.atan2(n.y - py, n.x - px);
-          n.vx += Math.cos(ang) * 320 * falloff;
-          n.vy += Math.sin(ang) * 320 * falloff;
+  // ---------- Toy Procedural 2.5D Sculptors ----------
+  function buildToyGeometry(toyId) {
+    defH.fill(0);
+    velH.fill(0);
+    dispX.fill(0);
+    dispY.fill(0);
+    velX.fill(0);
+    velY.fill(0);
+    shards.length = 0;
+
+    let shellCells = 0;
+
+    for (let y = 0; y < GRID; y++) {
+      const ny = (y / (GRID - 1) - 0.5) * 2.0; // -1..1
+      for (let x = 0; x < GRID; x++) {
+        const nx = (x / (GRID - 1) - 0.5) * 2.0; // -1..1
+        const i = y * GRID + x;
+        let h = 0;
+        let mask = 0;
+        let r = 255, g = 220, b = 230;
+        let ir = 255, ig = 180, ib = 195;
+        let gl = 0.55;
+        let sss = 0.45;
+        let sh = 0;
+
+        if (toyId === 'catpaw') {
+          // Iconic plump Taba Cat Paw: smooth-blended palm + 4 rounded toes
+          const dPalm = Math.hypot(nx / 0.62, (ny - 0.16) / 0.50) - 1.0;
+          const dT1 = Math.hypot((nx + 0.50) / 0.24, (ny + 0.20) / 0.27) - 1.0;
+          const dT2 = Math.hypot((nx + 0.18) / 0.25, (ny + 0.44) / 0.28) - 1.0;
+          const dT3 = Math.hypot((nx - 0.18) / 0.25, (ny + 0.44) / 0.28) - 1.0;
+          const dT4 = Math.hypot((nx - 0.50) / 0.24, (ny + 0.20) / 0.27) - 1.0;
+          let d = smin(dPalm, dT1, 0.22);
+          d = smin(d, dT2, 0.22);
+          d = smin(d, dT3, 0.22);
+          d = smin(d, dT4, 0.22);
+
+          if (d < 0.03) {
+            mask = smoothstep(0.025, -0.035, d);
+            // Smooth plump silicone dome
+            const dome = Math.sqrt(clamp(Math.max(0, -d) * 1.45, 0, 1));
+            h = 0.78 * Math.pow(dome, 0.72);
+            // Milky semi-translucent pink-white body
+            const grad = clamp((ny + 0.8) * 0.55, 0, 1);
+            r = lerp(255, 255, grad);
+            g = lerp(242, 224, grad);
+            b = lerp(246, 234, grad);
+            gl = 0.62;
+            sss = 0.58;
+
+            // Raised juicy coral-pink heart palm pad
+            const px = nx;
+            const py = ny - 0.20;
+            const dMainPad = Math.hypot(px / 0.34, (py - 0.03) / 0.24) - 1.0;
+            const dLobeL = Math.hypot((px + 0.14) / 0.20, (py + 0.07) / 0.19) - 1.0;
+            const dLobeR = Math.hypot((px - 0.14) / 0.20, (py + 0.07) / 0.19) - 1.0;
+            const dHeart = smin(dMainPad, Math.min(dLobeL, dLobeR), 0.14);
+
+            // 4 raised toe beans
+            const b1 = Math.hypot((nx + 0.49) / 0.135, (ny + 0.20) / 0.155) - 1.0;
+            const b2 = Math.hypot((nx + 0.18) / 0.14, (ny + 0.43) / 0.165) - 1.0;
+            const b3 = Math.hypot((nx - 0.18) / 0.14, (ny + 0.43) / 0.165) - 1.0;
+            const b4 = Math.hypot((nx - 0.49) / 0.135, (ny + 0.20) / 0.155) - 1.0;
+            const dBean = Math.min(dHeart, b1, b2, b3, b4);
+
+            if (dBean < 0.06) {
+              const padMask = smoothstep(0.06, -0.14, dBean);
+              const padLift = Math.sqrt(clamp(-dBean * 2.2, 0, 1)) * 0.22;
+              h += padLift * padMask;
+              r = lerp(r, 255, padMask);
+              g = lerp(g, 138, padMask);
+              b = lerp(b, 174, padMask);
+              gl = lerp(gl, 0.92, padMask);
+              sss = lerp(sss, 0.72, padMask);
+            }
+          }
+        } else if (toyId === 'daifuku') {
+          // Plump Japanese Strawberry Mochi (草莓大福)
+          const dMochi = Math.hypot(nx / 0.78, (ny - 0.06) / 0.66) - 1.0;
+          // Cute glossy strawberry nestled on top
+          const sx = nx;
+          const sy = ny + 0.56;
+          const strawW = 0.26 - sy * 0.14;
+          const dStraw = Math.hypot(sx / Math.max(0.08, strawW), sy / 0.27) - 1.0;
+
+          if (dMochi < 0.03 || dStraw < 0.03) {
+            mask = Math.max(smoothstep(0.025, -0.035, dMochi), sy < 0.18 ? smoothstep(0.025, -0.035, dStraw) : 0);
+            if (dMochi < 0.03) {
+              const dm = Math.min(0, dMochi);
+              const dome = Math.sqrt(clamp(1.0 - Math.pow(dm + 1.0, 2.1), 0, 1));
+              h = 0.88 * Math.pow(dome, 0.78);
+              // Soft velvety mochi cream-peach tint
+              const blushL = Math.exp(-((nx + 0.34) * (nx + 0.34) + (ny - 0.12) * (ny - 0.12)) / 0.025);
+              const blushR = Math.exp(-((nx - 0.34) * (nx - 0.34) + (ny - 0.12) * (ny - 0.12)) / 0.025);
+              const blush = clamp(blushL + blushR, 0, 1);
+              r = lerp(255, 255, blush);
+              g = lerp(248, 178, blush * 0.75);
+              b = lerp(242, 188, blush * 0.75);
+              // Matte powdery mochi sheen!
+              gl = 0.18;
+              sss = 0.34;
+            }
+            if (dStraw < 0.03 && sy < 0.18) {
+              const sDome = Math.sqrt(clamp(Math.max(0, -dStraw) * 1.9, 0, 1));
+              const strawH = 0.62 + 0.34 * sDome;
+              if (strawH > h * 0.82 || dMochi >= 0) {
+                h = Math.max(h, strawH);
+                // Glossy ripe strawberry red + tiny golden seeds
+                const seed = valueNoise(nx * 24.0, ny * 24.0) > 0.84 ? 1 : 0;
+                r = seed ? 255 : 238;
+                g = seed ? 228 : 66;
+                b = seed ? 148 : 88;
+                gl = 0.90;
+                sss = 0.40;
+              }
+            }
+            // Tiny green leaf calyx at strawberry base
+            const lx = nx;
+            const ly = ny + 0.35;
+            const leafAngle = Math.atan2(ly, lx);
+            const leafRad = 0.20 + 0.09 * Math.cos(leafAngle * 5.0);
+            const dLeaf = Math.hypot(lx, ly * 1.8) - leafRad;
+            if (dLeaf < 0 && ny < -0.24 && ny > -0.45) {
+              h = Math.max(h, 0.76 + (-dLeaf) * 0.4);
+              r = 104;
+              g = 192;
+              b = 112;
+              gl = 0.38;
+              sss = 0.22;
+            }
+          }
+        } else if (toyId === 'crisp') {
+          // 脆皮爆浆球: Glossy pastel sugar-wax crust over translucent strawberry-mango jam core
+          const dBall = Math.hypot(nx / 0.74, ny / 0.72) - 1.0;
+          if (dBall < 0.03) {
+            mask = smoothstep(0.025, -0.035, dBall);
+            const db = Math.min(0, dBall);
+            const dome = Math.sqrt(clamp(1.0 - Math.pow(db + 1.0, 2.0), 0, 1));
+            h = 0.92 * Math.pow(dome, 0.76);
+            // Outer glossy pastel lavender-mint sugar wax
+            const swirl = 0.5 + 0.5 * Math.sin(nx * 3.5 + ny * 2.8);
+            r = lerp(212, 182, swirl);
+            g = lerp(202, 232, swirl);
+            b = lerp(255, 255, swirl);
+            gl = 0.92;
+            sss = 0.35;
+            sh = 1.0;
+            shellCells++;
+
+            // Inner rich translucent peach-strawberry jam core (revealed when cracked!)
+            const jamSwirl = valueNoise(nx * 4.2 + 5.0, ny * 4.2 + 2.0);
+            ir = lerp(255, 255, jamSwirl);
+            ig = lerp(112, 186, jamSwirl);
+            ib = lerp(148, 128, jamSwirl);
+          }
+        } else if (toyId === 'pudding') {
+          // 焦糖布丁 (Japanese Purin): Trapezoid-domed vanilla custard + dripping amber caramel cap
+          const py = ny - 0.04;
+          const widthAtY = clamp(0.76 + py * 0.22, 0.48, 0.86);
+          const dX = Math.abs(nx) / widthAtY;
+          const dY = Math.abs(py) / 0.66;
+          // Superellipse for cute rounded trapezoid pudding
+          const dPurin = Math.pow(Math.pow(dX, 3.2) + Math.pow(dY, 3.2), 1 / 3.2) - 1.0;
+          if (dPurin < 0.03) {
+            mask = smoothstep(0.025, -0.035, dPurin);
+            const dome = Math.sqrt(clamp(Math.max(0, -dPurin) * 1.55, 0, 1));
+            h = 0.90 * Math.pow(dome, 0.72);
+            // Creamy vanilla custard
+            r = 255;
+            g = 229;
+            b = 148;
+            gl = 0.86;
+            sss = 0.68;
+
+            // Dripping glossy amber caramel cap on top!
+            const dripLine = -0.18 + 0.12 * Math.sin(nx * 9.5) + 0.06 * Math.cos(nx * 16.0);
+            if (py < dripLine) {
+              const capMask = smoothstep(dripLine, dripLine - 0.07, py);
+              h += 0.06 * capMask;
+              const carGrad = clamp((py + 0.7) * 1.2, 0, 1);
+              const cr = lerp(156, 122, carGrad);
+              const cg = lerp(74, 46, carGrad);
+              const cb = lerp(28, 18, carGrad);
+              r = lerp(r, cr, capMask);
+              g = lerp(g, cg, capMask);
+              b = lerp(b, cb, capMask);
+              gl = lerp(gl, 0.98, capMask);
+              sss = lerp(sss, 0.28, capMask);
+            }
+          }
         }
+
+        restH[i] = h;
+        maskMap[i] = mask;
+        baseR[i] = r;
+        baseG[i] = g;
+        baseB[i] = b;
+        innerR[i] = ir;
+        innerG[i] = ig;
+        innerB[i] = ib;
+        glossMap[i] = gl;
+        sssMap[i] = sss;
+        shellMap[i] = sh;
       }
     }
-    if (touched && slime.pullCooldown <= 0) {
-      slime.pullCooldown = isDrag ? 0.16 : 0.08;
-      sfx.play('slime', isDrag ? 0.7 : 0.88);
-      spawnRipple(px, py, '#45f7b0', 74);
-      spawnBurst(px, py, ['#45f7b0', '#62f5ff', '#ffffff', '#ffe66d'], isDrag ? 6 : 12, 45, 160);
-      registerHit(px, py, isDrag ? 12 : 22, 'slime', isDrag ? '拉丝~' : '啵叽!', '#7efce0');
-    }
-    return touched;
+
+    state.shellIntactRatio = shellCells > 0 ? 1.0 : 0;
   }
 
-  function updateSlime(dt) {
-    if (slime.pullCooldown > 0) slime.pullCooldown -= dt;
-    const t = state.time;
-    const kBase = 48; // Softer, gooier than jelly
-    const kNeighbor = 135;
-    const damping = Math.pow(0.08, dt);
+  buildToyGeometry(currentToy().id);
 
-    for (let i = 0; i < SLIME_NODES; i++) {
-      const n = slime.nodes[i];
-      const prev = slime.nodes[(i - 1 + SLIME_NODES) % SLIME_NODES];
-      const next = slime.nodes[(i + 1) % SLIME_NODES];
-      const wave = 1 + 0.035 * Math.sin(t * 2.2 + i * 0.55);
-      const tx = slime.cx + (n.bx - slime.cx) * wave;
-      const ty = slime.cy + (n.by - slime.cy) * wave;
-
-      let fx = (tx - n.x) * kBase;
-      let fy = (ty - n.y) * kBase;
-      const midX = (prev.x + next.x) * 0.5;
-      const midY = (prev.y + next.y) * 0.5;
-      fx += (midX - n.x) * kNeighbor;
-      fy += (midY - n.y) * kNeighbor;
-
-      n.vx = (n.vx + fx * dt) * damping;
-      n.vy = (n.vy + fy * dt) * damping;
-    }
-    for (const n of slime.nodes) {
-      n.x += n.vx * dt;
-      n.y += n.vy * dt;
-    }
-  }
-
-  function drawSlime() {
-    ctx.save();
-    // Ambient neon puddle glow
-    const glow = ctx.createRadialGradient(slime.cx, slime.cy, 30, slime.cx, slime.cy, 170);
-    glow.addColorStop(0, 'rgba(69, 247, 176, 0.34)');
-    glow.addColorStop(0.65, 'rgba(110, 168, 255, 0.14)');
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(slime.cx, slime.cy, 170, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Smooth closed spline
-    ctx.beginPath();
-    const last = slime.nodes[SLIME_NODES - 1];
-    const first = slime.nodes[0];
-    ctx.moveTo((last.x + first.x) * 0.5, (last.y + first.y) * 0.5);
-    for (let i = 0; i < SLIME_NODES; i++) {
-      const curr = slime.nodes[i];
-      const next = slime.nodes[(i + 1) % SLIME_NODES];
-      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
-    }
-    ctx.closePath();
-
-    const grad = ctx.createRadialGradient(slime.cx - 34, slime.cy - 42, 16, slime.cx, slime.cy, 155);
-    grad.addColorStop(0, 'rgba(182, 255, 224, 0.94)');
-    grad.addColorStop(0.42, 'rgba(56, 238, 178, 0.88)');
-    grad.addColorStop(0.78, 'rgba(72, 158, 255, 0.88)');
-    grad.addColorStop(1, 'rgba(155, 92, 255, 0.92)');
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = 'rgba(220, 255, 245, 0.78)';
-    ctx.stroke();
-
-    // Suspended glitter stars inside clipped slime
-    ctx.save();
-    ctx.clip();
-    let avgDx = 0, avgDy = 0;
-    for (const n of slime.nodes) { avgDx += (n.x - n.bx); avgDy += (n.y - n.by); }
-    avgDx /= SLIME_NODES;
-    avgDy /= SLIME_NODES;
-
-    for (const g of slime.glitters) {
-      const gx = slime.cx + g.ox + avgDx * 1.2 + Math.sin(state.time * 1.7 + g.phase) * 5;
-      const gy = slime.cy + g.oy + avgDy * 1.2 + Math.cos(state.time * 1.5 + g.phase) * 5;
-      ctx.fillStyle = g.color;
-      ctx.globalAlpha = 0.55 + 0.4 * Math.sin(state.time * 4 + g.phase);
-      drawStarPath(gx, gy, g.size, g.size * 0.42, 4);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Wet glossy sheen ribbons
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-    ctx.beginPath();
-    ctx.ellipse(slime.cx - 38 + avgDx * 0.4, slime.cy - 54 + avgDy * 0.4, 48, 16, -0.42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.beginPath();
-    ctx.ellipse(slime.cx + 42 + avgDx * 0.4, slime.cy + 46 + avgDy * 0.4, 28, 10, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.font = 'bold 14px -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(182, 255, 224, 0.85)';
-    ctx.fillText('按住拖动任意拉扯 · 点击戳泡泡', slime.cx, slime.cy - 134);
-    ctx.restore();
-  }
-
-  // ---------- UI Layout Hitboxes (Logical 450x800) ----------
-  const UI = {
-    modeBtn: { x: 382, y: 102, w: 46, h: 46 },
-    soundBtn: { x: 382, y: 158, w: 46, h: 46 },
-    dockSlots: MATERIALS.map((m, i) => ({
-      id: m.id,
-      x: 34 + i * 97,
-      y: 642,
-      w: 88,
-      h: 92,
-    })),
-    autoBtn: { x: 112, y: 748, w: 118, h: 36 },
-    resetBtn: { x: 242, y: 748, w: 96, h: 36 },
-    // Result modal buttons
-    replayBtn: { x: 64, y: 572, w: 152, h: 52 },
-    freeModeBtn: { x: 234, y: 572, w: 152, h: 52 },
-  };
-
-  // ---------- Reset & Mode Helpers ----------
-  function resetGame(targetMode) {
-    if (targetMode) state.mode = targetMode;
-    state.started = false;
-    state.finished = false;
-    state.timeLeft = 30.0;
-    state.score = 0;
-    state.displayScore = 0;
-    state.combo = 0;
-    state.maxCombo = 0;
-    state.comboTimer = 0;
-    state.fever = 0;
-    state.feverActive = false;
-    state.feverTimer = 0;
-    state.meritCount = 0;
-    state.resultAnim = 0;
-    state.hintAlpha = 1;
-    state.materialHits = { jelly: 0, bubble: 0, woodfish: 0, slime: 0 };
-    jelly.shellHp = 3;
-    initBubblePad();
-  }
-
-  // ---------- Input Handling ----------
+  // ---------- Pointer / Multi-Touch Handling ----------
   function toLogical(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -1293,758 +692,961 @@
     };
   }
 
-  function handlePointerDown(px, py) {
-    state.pointer.down = true;
-    state.pointer.x = px;
-    state.pointer.y = py;
-    state.pointer.prevX = px;
-    state.pointer.prevY = py;
+  function logicalToGrid(x, y) {
+    return {
+      gx: ((x - DRAW_X) / DRAW_SIZE) * (GRID - 1),
+      gy: ((y - DRAW_Y) / DRAW_SIZE) * (GRID - 1),
+    };
+  }
 
-    // 1. Result screen buttons
-    if (state.finished) {
-      if (hitRect(px, py, UI.replayBtn)) {
-        sfx.playPop(1);
-        resetGame('challenge');
-        return;
-      }
-      if (hitRect(px, py, UI.freeModeBtn)) {
-        sfx.playPop(2);
-        resetGame('free');
-        state.started = true;
-        state.hintAlpha = 0;
-        return;
-      }
-      return;
+  function isPointOnToy(gx, gy) {
+    const ix = Math.round(gx);
+    const iy = Math.round(gy);
+    if (ix < 0 || ix >= GRID || iy < 0 || iy >= GRID) return false;
+    return restH[iy * GRID + ix] > 0.04;
+  }
+
+  // ---------- Minimal UI Hitboxes ----------
+  const UI = {
+    bagBtn: { x: 326, y: 42, w: 46, h: 46 },
+    soundBtn: { x: 382, y: 42, w: 46, h: 46 },
+    feelPill: { x: CENTER_X - 68, y: 634, w: 136, h: 34 },
+    recoatPill: { x: CENTER_X + 78, y: 634, w: 96, h: 34 },
+    dockSlots: TOYS.map((t, i) => ({
+      index: i,
+      id: t.id,
+      x: 34 + i * 97,
+      y: 686,
+      w: 88,
+      h: 86,
+    })),
+  };
+
+  function spawnWaxShards(lx, ly, count = 7) {
+    const palette = ['#e2dcff', '#c8eaff', '#ffffff', '#d4c6ff'];
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 140;
+      shards.push({
+        x: lx + (Math.random() - 0.5) * 20,
+        y: ly + (Math.random() - 0.5) * 20,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 65,
+        size: 3 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 10,
+        life: 0.65 + Math.random() * 0.4,
+        maxLife: 1.05,
+        color: palette[i % palette.length],
+      });
     }
+  }
 
-    // 2. Top-right utility buttons
-    if (hitRect(px, py, UI.soundBtn)) {
+  function handlePointerDown(e) {
+    e.preventDefault();
+    const pt = toLogical(e.clientX, e.clientY);
+
+    // 1. Top utility buttons
+    if (hitRect(pt.x, pt.y, UI.soundBtn)) {
       sfx.muted = !sfx.muted;
-      if (!sfx.muted) sfx.playPop(2);
+      if (!sfx.muted) sfx.play('silicone_release', 0.6, 1.15);
       return;
     }
-    if (hitRect(px, py, UI.modeBtn)) {
-      sfx.playPop(1);
-      resetGame(state.mode === 'challenge' ? 'free' : 'challenge');
-      spawnFloatText(CENTER_X, 230, state.mode === 'free' ? '∞ 已切换：自由无限捏' : '⏱️ 已切换：30秒解压挑战', '#62f5ff', 19);
+    if (hitRect(pt.x, pt.y, UI.bagBtn)) {
+      state.bagMode = !state.bagMode;
+      sfx.playBag(0.9);
+      haptic(6);
       return;
     }
 
-    // 3. Bottom material dock
+    // 2. Context pills (Softness feel & Recoat wax)
+    if (hitRect(pt.x, pt.y, UI.feelPill)) {
+      state.feelIndex = (state.feelIndex + 1) % FEEL_MODES.length;
+      sfx.play('silicone_release', 0.55, 1.08);
+      haptic(5);
+      return;
+    }
+    if (currentToy().id === 'crisp' && state.shellIntactRatio < 0.96 && hitRect(pt.x, pt.y, UI.recoatPill)) {
+      buildToyGeometry('crisp');
+      sfx.play('silicone_release', 0.7, 1.25);
+      haptic(10);
+      return;
+    }
+
+    // 3. Bottom 4-toy dock
     for (const slot of UI.dockSlots) {
-      if (hitRect(px, py, slot)) {
-        if (state.material !== slot.id) {
-          state.material = slot.id;
-          sfx.playPop(2);
-          spawnRipple(slot.x + slot.w / 2, slot.y + slot.h / 2, '#62f5ff', 58);
+      if (hitRect(pt.x, pt.y, slot)) {
+        if (state.toyIndex !== slot.index) {
+          state.toyIndex = slot.index;
+          buildToyGeometry(currentToy().id);
+          sfx.play(currentToy().physics.pressSfx, 0.7, 1.08);
+          haptic(8);
         }
         return;
       }
     }
 
-    // 4. Bottom Auto & Reset pills
-    if (hitRect(px, py, UI.autoBtn)) {
-      state.autoPlay = !state.autoPlay;
-      sfx.playPop(0);
-      spawnFloatText(CENTER_X, 615, state.autoPlay ? '⚡ 自动解压已开启' : '已关闭自动解压', '#9df9ff', 17);
-      return;
-    }
-    if (hitRect(px, py, UI.resetBtn)) {
-      sfx.playPop(1);
-      resetGame(state.mode);
-      return;
-    }
+    // 4. Squishy touch registration
+    const { gx, gy } = logicalToGrid(pt.x, pt.y);
+    const onToy = isPointOnToy(gx, gy) || (pt.x > DRAW_X && pt.x < DRAW_X + DRAW_SIZE && pt.y > DRAW_Y && pt.y < DRAW_Y + DRAW_SIZE);
+    pointers.set(e.pointerId, {
+      x: pt.x,
+      y: pt.y,
+      gx,
+      gy,
+      prevGx: gx,
+      prevGy: gy,
+      holdTime: 0,
+      onToy,
+    });
 
-    // 5. Playfield interaction
-    if (state.material === 'jelly') {
-      // Check ring bubbles first
-      for (const b of jelly.ringBubbles) {
-        if (!b.popped && dist(px, py, b.x, b.y) <= b.r + 8) {
-          b.popped = true;
-          b.respawn = 2.6;
-          sfx.playPop(state.combo);
-          spawnRipple(b.x, b.y, `hsl(${b.hue}, 95%, 74%)`, 58);
-          spawnBurst(b.x, b.y, [`hsl(${b.hue}, 95%, 74%)`, '#ffffff'], 10, 55, 160);
-          registerHit(b.x, b.y, 15, 'jelly');
-          return;
-        }
-      }
-      squishJelly(px, py, 1.0, false);
-    } else if (state.material === 'bubble') {
-      popBubbleAt(px, py);
-    } else if (state.material === 'woodfish') {
-      if (py > 210 && py < 620) strikeWoodfish(px, py);
-    } else if (state.material === 'slime') {
-      state.pointer.draggingSlime = interactSlime(px, py, false);
+    if (onToy) {
+      state.hintAlpha = Math.max(0, state.hintAlpha - 0.65);
+      state.squishCount += 1;
+      state.bagFocusX = pt.x;
+      state.bagFocusY = pt.y;
+      state.bagCrinkleEnergy = Math.min(1, state.bagCrinkleEnergy + 0.75);
+      const phys = getActivePhysics();
+      sfx.play(phys.pressSfx, 0.78, 0.94 + Math.random() * 0.14);
+      if (state.bagMode) sfx.playBag(0.75);
+      haptic(10);
     }
   }
 
-  function handlePointerMove(px, py) {
-    state.pointer.prevX = state.pointer.x;
-    state.pointer.prevY = state.pointer.y;
-    state.pointer.x = px;
-    state.pointer.y = py;
-    if (!state.pointer.down || state.finished) return;
-
-    if (state.material === 'jelly') {
-      // Swipe across ring bubbles
-      for (const b of jelly.ringBubbles) {
-        if (!b.popped && dist(px, py, b.x, b.y) <= b.r + 6) {
-          b.popped = true;
-          b.respawn = 2.6;
-          sfx.playPop(state.combo);
-          spawnRipple(b.x, b.y, `hsl(${b.hue}, 95%, 74%)`, 55);
-          spawnBurst(b.x, b.y, [`hsl(${b.hue}, 95%, 74%)`, '#ffffff'], 8, 50, 150);
-          registerHit(b.x, b.y, 15, 'jelly');
-        }
-      }
-      if (dist(px, py, state.pointer.prevX, state.pointer.prevY) > 3) {
-        squishJelly(px, py, 0.45, true);
-      }
-    } else if (state.material === 'bubble') {
-      popBubbleAt(px, py);
-    } else if (state.material === 'slime') {
-      interactSlime(px, py, true);
-    }
-  }
-
-  function handlePointerUp() {
-    state.pointer.down = false;
-    state.pointer.draggingSlime = false;
-  }
-
-  canvas.addEventListener('pointerdown', (e) => {
+  function handlePointerMove(e) {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
     e.preventDefault();
     const pt = toLogical(e.clientX, e.clientY);
-    handlePointerDown(pt.x, pt.y);
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!state.pointer.down) return;
-    e.preventDefault();
-    const pt = toLogical(e.clientX, e.clientY);
-    handlePointerMove(pt.x, pt.y);
-  });
+    const { gx, gy } = logicalToGrid(pt.x, pt.y);
+    const moveDist = Math.hypot(gx - p.gx, gy - p.gy);
+    p.prevGx = p.gx;
+    p.prevGy = p.gy;
+    p.x = pt.x;
+    p.y = pt.y;
+    p.gx = gx;
+    p.gy = gy;
+
+    if (p.onToy && moveDist > 0.2) {
+      state.bagFocusX = pt.x;
+      state.bagFocusY = pt.y;
+      state.bagCrinkleEnergy = Math.min(1, state.bagCrinkleEnergy + moveDist * 0.06);
+      state.rubAccum += moveDist;
+      if (state.rubAccum > 14) {
+        state.rubAccum = 0;
+        const speedNorm = clamp(moveDist / 8, 0, 1);
+        const phys = getActivePhysics();
+        sfx.play(phys.pressSfx, 0.28 + speedNorm * 0.28, 0.88 + speedNorm * 0.32);
+        if (state.bagMode) sfx.playBag(0.45 + speedNorm * 0.45);
+      }
+    }
+  }
+
+  function handlePointerUp(e) {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    if (p.onToy && p.holdTime > 0.06) {
+      const phys = getActivePhysics();
+      if (phys.releaseSfx) {
+        const depthBonus = clamp(p.holdTime * 1.4, 0, 1);
+        sfx.play(phys.releaseSfx, 0.48 + depthBonus * 0.32, 0.92 + depthBonus * 0.22);
+      }
+      if (state.bagMode) sfx.playBag(0.5);
+      haptic(6);
+    }
+    pointers.delete(e.pointerId);
+  }
+
+  canvas.addEventListener('pointerdown', handlePointerDown);
+  canvas.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
 
-  // ---------- Star Shape Helper ----------
-  function drawStarPath(cx, cy, outerR, innerR, points = 4) {
-    ctx.beginPath();
-    for (let i = 0; i < points * 2; i++) {
-      const r = i % 2 === 0 ? outerR : innerR;
-      const a = (Math.PI * i) / points - Math.PI / 2;
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  // ---------- 2.5D Soft-Body Physics Step ----------
+  function stepPhysics(dt) {
+    const phys = getActivePhysics();
+    const isCrisp = currentToy().id === 'crisp';
+    if (state.crackCooldown > 0) state.crackCooldown -= dt;
+
+    // 1. Apply active pointer forces (single-finger deep press + knead, multi-touch pinch!)
+    const activeList = [];
+    for (const p of pointers.values()) {
+      p.holdTime += dt;
+      if (p.onToy) activeList.push(p);
     }
-    ctx.closePath();
+
+    for (const p of activeList) {
+      const gx = p.gx;
+      const gy = p.gy;
+      const mdx = clamp(gx - p.prevGx, -6, 6);
+      const mdy = clamp(gy - p.prevGy, -6, 6);
+      // Gradually clear prev delta so holding still doesn't keep shearing
+      p.prevGx = lerp(p.prevGx, gx, 0.55);
+      p.prevGy = lerp(p.prevGy, gy, 0.55);
+
+      // Hold-to-press-deeper ramp (feels like sinking thumb into real silicone/mochi!)
+      const holdDepth = 0.48 + 0.52 * smoothstep(0.0, 0.36, p.holdTime);
+      const pressR = 23.0;
+      const outerR = 39.0;
+
+      const minX = Math.max(1, Math.floor(gx - outerR));
+      const maxX = Math.min(GRID - 2, Math.ceil(gx + outerR));
+      const minY = Math.max(1, Math.floor(gy - outerR));
+      const maxY = Math.min(GRID - 2, Math.ceil(gy + outerR));
+
+      let crackedThisFrame = 0;
+
+      for (let y = minY; y <= maxY; y++) {
+        const dy = y - gy;
+        const dy2 = dy * dy;
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - gx;
+          const d2 = dx * dx + dy2;
+          if (d2 > outerR * outerR) continue;
+          const i = y * GRID + x;
+          if (restH[i] <= 0.01) continue;
+
+          const d = Math.sqrt(d2);
+
+          // Crisp wax shell fracture under finger pressure!
+          if (isCrisp && shellMap[i] > 0.05 && d < pressR * 0.92) {
+            const crackForce = (1.0 - d / (pressR * 0.92)) * holdDepth * (0.65 + crackNoise[i] * 0.9);
+            if (crackForce > 0.36) {
+              const prevSh = shellMap[i];
+              shellMap[i] = Math.max(0, shellMap[i] - crackForce * dt * 8.5);
+              if (prevSh > 0.45 && shellMap[i] <= 0.45) {
+                crackedThisFrame++;
+              }
+            }
+          }
+
+          // Intact wax resists slightly until cracked; exposed jam is ultra-soft
+          const shellStiff = isCrisp ? (1.0 - shellMap[i] * 0.42) : 1.0;
+
+          if (d < pressR) {
+            const u = d / pressR;
+            const falloff = (1 - u * u) * (1 - u * u);
+            const targetDip = -phys.pressStrength * holdDepth * falloff * shellStiff;
+            // Smoothly sink down into finger pit
+            const diff = targetDip - defH[i];
+            if (diff < 0) {
+              defH[i] += diff * Math.min(1, dt * 22);
+              velH[i] *= 0.65;
+            }
+            // Radial outward squeeze (volume conservation!) + sticky lateral drag
+            if (d > 0.5) {
+              const pushOut = falloff * holdDepth * 2.2 * shellStiff;
+              dispX[i] = clamp(dispX[i] + ((dx / d) * pushOut * dt * 7 + mdx * falloff * phys.dragStick), -18, 18);
+              dispY[i] = clamp(dispY[i] + ((dy / d) * pushOut * dt * 7 + mdy * falloff * phys.dragStick), -18, 18);
+            }
+          } else {
+            // Outer volume-conservation bulge ring!
+            const u = (d - pressR) / (outerR - pressR);
+            const ring = Math.sin(u * Math.PI);
+            const bulge = 0.24 * phys.pressStrength * holdDepth * ring * shellStiff;
+            if (defH[i] < bulge) {
+              defH[i] += (bulge - defH[i]) * Math.min(1, dt * 11);
+            }
+            const pushOut = ring * holdDepth * 1.4 * shellStiff;
+            dispX[i] = clamp(dispX[i] + (dx / d) * pushOut * dt * 5, -18, 18);
+            dispY[i] = clamp(dispY[i] + (dy / d) * pushOut * dt * 5, -18, 18);
+          }
+        }
+      }
+
+      if (crackedThisFrame > 2 && state.crackCooldown <= 0) {
+        state.crackCooldown = 0.095;
+        sfx.playCrack(clamp(crackedThisFrame / 18, 0.3, 1));
+        spawnWaxShards(p.x, p.y, Math.min(10, 4 + Math.floor(crackedThisFrame / 5)));
+        haptic(14);
+      }
+    }
+
+    // 2. Two-finger Pinch & Squeeze (real Poisson volume deformation!)
+    if (activeList.length >= 2) {
+      const p1 = activeList[0];
+      const p2 = activeList[1];
+      const mx = (p1.gx + p2.gx) * 0.5;
+      const my = (p1.gy + p2.gy) * 0.5;
+      const vx = p2.gx - p1.gx;
+      const vy = p2.gy - p1.gy;
+      const span = Math.max(12, Math.hypot(vx, vy));
+      const ax = vx / span;
+      const ay = vy / span;
+      // Perpendicular axis (bulge direction!)
+      const px = -ay;
+      const py = ax;
+      const pinchStrength = clamp((88 - span) / 68, 0, 1);
+
+      if (pinchStrength > 0.02) {
+        const rad = 52;
+        const minX = Math.max(1, Math.floor(mx - rad));
+        const maxX = Math.min(GRID - 2, Math.ceil(mx + rad));
+        const minY = Math.max(1, Math.floor(my - rad));
+        const maxY = Math.min(GRID - 2, Math.ceil(my + rad));
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const dx = x - mx;
+            const dy = y - my;
+            const d = Math.hypot(dx, dy);
+            if (d > rad) continue;
+            const i = y * GRID + x;
+            if (restH[i] <= 0.01) continue;
+            const falloff = (1 - d / rad);
+            const along = dx * ax + dy * ay;
+            const perp = dx * px + dy * py;
+            // Compress along pinch axis, bulge outward along perpendicular axis & upward!
+            const targetUx = (-along * ax * 0.34 + perp * px * 0.28) * pinchStrength * falloff;
+            const targetUy = (-along * ay * 0.34 + perp * py * 0.28) * pinchStrength * falloff;
+            dispX[i] = lerp(dispX[i], clamp(targetUx, -18, 18), Math.min(1, dt * 10));
+            dispY[i] = lerp(dispY[i], clamp(targetUy, -18, 18), Math.min(1, dt * 10));
+            defH[i] += 0.28 * pinchStrength * falloff * falloff * dt * 6;
+          }
+        }
+      }
+    }
+
+    // 3. Spring-Wave Integration + Neighbor Coupling (Height + Lateral)
+    const kR = phys.kRestore;
+    const kS = phys.kSpread;
+    const dampH = Math.pow(phys.damping, dt * 60);
+    const lR = phys.latRestore;
+    const lS = phys.latSpread;
+    const dampL = Math.pow(phys.latDamp, dt * 60);
+
+    let compSum = 0;
+    let shellTotal = 0;
+    let shellNow = 0;
+
+    for (let y = 1; y < GRID - 1; y++) {
+      const row = y * GRID;
+      for (let x = 1; x < GRID - 1; x++) {
+        const i = row + x;
+        if (restH[i] <= 0.005) {
+          nextDefH[i] = 0;
+          nextDispX[i] = 0;
+          nextDispY[i] = 0;
+          continue;
+        }
+
+        // Laplacian neighbor average for silky continuous soft-body wave
+        const lapH = (defH[i - 1] + defH[i + 1] + defH[i - GRID] + defH[i + GRID]) * 0.25 - defH[i];
+        const accH = -defH[i] * kR + lapH * kS;
+        velH[i] = (velH[i] + accH * dt) * dampH;
+        nextDefH[i] = clamp(defH[i] + velH[i] * dt, -0.92, 0.55);
+
+        const lapX = (dispX[i - 1] + dispX[i + 1] + dispX[i - GRID] + dispX[i + GRID]) * 0.25 - dispX[i];
+        const lapY = (dispY[i - 1] + dispY[i + 1] + dispY[i - GRID] + dispY[i + GRID]) * 0.25 - dispY[i];
+        velX[i] = (velX[i] + (-dispX[i] * lR + lapX * lS) * dt) * dampL;
+        velY[i] = (velY[i] + (-dispY[i] * lR + lapY * lS) * dt) * dampL;
+        nextDispX[i] = clamp(dispX[i] + velX[i] * dt, -20, 20);
+        nextDispY[i] = clamp(dispY[i] + velY[i] * dt, -20, 20);
+
+        if (nextDefH[i] < 0) compSum += -nextDefH[i];
+        if (isCrisp) {
+          shellTotal++;
+          shellNow += shellMap[i];
+        }
+      }
+    }
+
+    defH.set(nextDefH);
+    dispX.set(nextDispX);
+    dispY.set(nextDispY);
+
+    state.totalCompression = lerp(state.totalCompression, clamp(compSum / 260, 0, 1.4), Math.min(1, dt * 10));
+    if (isCrisp && shellTotal > 0) {
+      state.shellIntactRatio = shellNow / shellTotal;
+    }
+
+    // Reactive kawaii face squint when pressed
+    const targetSquint = state.totalCompression > 0.16 ? 1 : 0;
+    state.faceSquint = lerp(state.faceSquint, targetSquint, Math.min(1, dt * 14));
+    state.bagCrinkleEnergy = Math.max(0, state.bagCrinkleEnergy - dt * 2.4);
+
+    // Update falling wax shards
+    for (let i = shards.length - 1; i >= 0; i--) {
+      const s = shards[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        shards.splice(i, 1);
+        continue;
+      }
+      s.vy += 420 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.rot += s.vrot * dt;
+    }
   }
 
-  // ---------- Background Renderer ----------
-  function drawBackground() {
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    if (state.feverActive) {
-      bg.addColorStop(0, '#32105e');
-      bg.addColorStop(0.5, '#1d1659');
-      bg.addColorStop(1, '#2f1148');
-    } else {
-      bg.addColorStop(0, '#271248');
-      bg.addColorStop(0.45, '#16133d');
-      bg.addColorStop(1, '#1e103b');
+  // ---------- 2.5D Per-Pixel Studio Normal-Mapped Renderer ----------
+  // Normalized key light (top-left-front) & warm rim light (bottom-right)
+  const L1X = -0.44, L1Y = -0.54, L1Z = 0.718;
+  const H1X = -0.24, H1Y = -0.30, H1Z = 0.923; // Half-vector for Blinn-Phong
+  const L2X = 0.56, L2Y = 0.46, L2Z = 0.688;
+
+  function renderSquishyBuffer() {
+    const toy = currentToy();
+    const isCrisp = toy.id === 'crisp';
+    const zScale = toy.physics.zScale;
+    const sssR = toy.sssRgb[0];
+    const sssG = toy.sssRgb[1];
+    const sssB = toy.sssRgb[2];
+
+    for (let y = 0; y < GRID; y++) {
+      const row = y * GRID;
+      for (let x = 0; x < GRID; x++) {
+        const i = row + x;
+        const p = i * 4;
+
+        // Inverse-warp sample coordinate using lateral displacement field!
+        const sx = x - dispX[i];
+        const sy = y - dispY[i];
+        const ix = sx | 0;
+        const iy = sy | 0;
+        if (ix < 1 || ix >= GRID - 2 || iy < 1 || iy >= GRID - 2) {
+          simPixels[p + 3] = 0;
+          continue;
+        }
+        const fx = sx - ix;
+        const fy = sy - iy;
+        const si = iy * GRID + ix;
+        // Bilinear alpha coverage for buttery-smooth anti-aliased silhouettes!
+        const m00 = maskMap[si];
+        const m10 = maskMap[si + 1];
+        const m01 = maskMap[si + GRID];
+        const m11 = maskMap[si + GRID + 1];
+        const cov = (m00 * (1 - fx) + m10 * fx) * (1 - fy) + (m01 * (1 - fx) + m11 * fx) * fy;
+        if (cov <= 0.01) {
+          simPixels[p + 3] = 0;
+          continue;
+        }
+
+        // Effective deformed height & 3D surface normal from neighbors
+        const dh = defH[i];
+        const hL = restH[si - 1] + defH[i - 1];
+        const hR = restH[si + 1] + defH[i + 1];
+        const hU = restH[si - GRID] + defH[i - GRID];
+        const hD = restH[si + GRID] + defH[i + GRID];
+
+        let nx = (hL - hR) * zScale;
+        let ny = (hU - hD) * zScale;
+        let nz = 1.0;
+        const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + 1.0);
+        nx *= invLen;
+        ny *= invLen;
+        nz *= invLen;
+
+        // Material albedo + gloss (handles Crisp Wax shell vs exposed jam core!)
+        let ar = baseR[si];
+        let ag = baseG[si];
+        let ab = baseB[si];
+        let gl = glossMap[si];
+        let sss = sssMap[si];
+
+        if (isCrisp) {
+          const sh = shellMap[si];
+          if (sh < 0.99) {
+            // Smooth reveal of translucent jam core + bright crisp fracture edge
+            const edgeGlow = sh > 0.12 && sh < 0.86 ? (1.0 - Math.abs(sh - 0.5) * 2.5) : 0;
+            ar = lerp(innerR[si], ar, sh) + Math.max(0, edgeGlow) * 65;
+            ag = lerp(innerG[si], ag, sh) + Math.max(0, edgeGlow) * 65;
+            ab = lerp(innerB[si], ab, sh) + Math.max(0, edgeGlow) * 65;
+            gl = lerp(0.86, gl, sh);
+            sss = lerp(0.72, sss, sh);
+          }
+        }
+
+        // Diffuse lighting (soft wrapped Lambert for plush silicone/mochi look)
+        const ndl1 = Math.max(0, (nx * L1X + ny * L1Y + nz * L1Z + 0.34) / 1.34);
+        const ndl2 = Math.max(0, nx * L2X + ny * L2Y + nz * L2Z);
+
+        // Ambient occlusion inside deep finger indentation pits!
+        const pitAO = dh < 0 ? clamp(1.0 + dh * 0.44, 0.56, 1.0) : 1.0;
+
+        // Subsurface scattering & Fresnel rim glow
+        const fresnel = (1.0 - nz) * (1.0 - nz);
+        const sssAmt = sss * (0.22 + fresnel * 0.55 + Math.max(0, dh) * 0.35);
+
+        // Blinn-Phong dual-lobe specular (broad satin sheen + crisp glossy highlight)
+        const ndh = Math.max(0, nx * H1X + ny * H1Y + nz * H1Z);
+        const specBroad = Math.pow(ndh, 12) * gl * 0.24;
+        const specCrisp = Math.pow(ndh, 48) * gl * 0.68;
+        const spec = (specBroad + specCrisp) * 255;
+
+        const light = (0.48 + ndl1 * 0.52 + ndl2 * 0.14) * pitAO;
+        const outR = ar * light + sssR * sssAmt * 0.32 + spec;
+        const outG = ag * light + sssG * sssAmt * 0.32 + spec;
+        const outB = ab * light + sssB * sssAmt * 0.32 + spec;
+
+        simPixels[p] = outR > 255 ? 255 : outR < 0 ? 0 : outR;
+        simPixels[p + 1] = outG > 255 ? 255 : outG < 0 ? 0 : outG;
+        simPixels[p + 2] = outB > 255 ? 255 : outB < 0 ? 0 : outB;
+        simPixels[p + 3] = cov * 255;
+      }
     }
+
+    simCtx.putImageData(simImg, 0, 0);
+  }
+
+  // ---------- Main Canvas Render Layers ----------
+  function drawBackground() {
+    const toy = currentToy();
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, toy.bgTop);
+    bg.addColorStop(1, toy.bgBot);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle animated curved cyber grid lines
-    ctx.save();
-    ctx.strokeStyle = state.feverActive ? 'rgba(255, 224, 102, 0.09)' : 'rgba(130, 180, 255, 0.065)';
-    ctx.lineWidth = 1;
-    const shift = (state.time * 12) % 36;
-    for (let y = -36 + shift; y < H + 36; y += 36) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.quadraticCurveTo(W / 2, y + Math.sin(state.time + y * 0.01) * 14, W, y);
-      ctx.stroke();
-    }
-    for (let x = 24; x < W; x += 42) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.quadraticCurveTo(x + Math.cos(state.time * 0.8 + x * 0.01) * 12, H / 2, x, H);
-      ctx.stroke();
-    }
+    // Soft studio overhead vignette / tabletop glow
+    const spot = ctx.createRadialGradient(CENTER_X, TOY_CY - 20, 30, CENTER_X, TOY_CY, 290);
+    spot.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+    spot.addColorStop(0.65, 'rgba(255, 255, 255, 0.18)');
+    spot.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, W, H);
+  }
 
-    // Floating ambient bokeh motes
-    for (const m of bgMotes) {
-      ctx.fillStyle = `hsla(${m.hue}, 90%, 78%, ${m.alpha})`;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  function drawContactShadow() {
+    const toy = currentToy();
+    const [sr, sg, sb] = toy.shadowRgb;
+    const spread = 1 + state.totalCompression * 0.10;
+    const alpha = 0.24 + state.totalCompression * 0.08;
+    ctx.save();
+    ctx.translate(CENTER_X, TOY_CY + 108);
+    ctx.scale(spread, 0.42 * spread);
+    const g = ctx.createRadialGradient(0, 0, 18, 0, 0, 148);
+    g.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, ${alpha})`);
+    g.addColorStop(0.65, `rgba(${sr}, ${sg}, ${sb}, ${alpha * 0.38})`);
+    g.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 148, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
-  // ---------- HUD Renderer (100% Canvas 2D) ----------
-  function drawHUD() {
+  function sampleDisplacementAt(nx, ny) {
+    const gx = clamp(Math.round((nx * 0.5 + 0.5) * (GRID - 1)), 0, GRID - 1);
+    const gy = clamp(Math.round((ny * 0.5 + 0.5) * (GRID - 1)), 0, GRID - 1);
+    const i = gy * GRID + gx;
+    const scale = DRAW_SIZE / (GRID - 1);
+    return {
+      dx: dispX[i] * scale,
+      dy: dispY[i] * scale,
+      dh: defH[i],
+    };
+  }
+
+  function drawToyDetails() {
+    const toy = currentToy();
     ctx.save();
 
-    // 1. Title: 「赛博捏捏乐」 with neon cyan-pink outline
-    ctx.font = '900 34px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = 'rgba(28, 12, 68, 0.85)';
-    ctx.strokeText('赛博捏捏乐', CENTER_X, 54);
-    const titleGrad = ctx.createLinearGradient(CENTER_X - 95, 36, CENTER_X + 95, 72);
-    titleGrad.addColorStop(0, '#72f7ff');
-    titleGrad.addColorStop(0.5, '#ff8be0');
-    titleGrad.addColorStop(1, '#ffe47a');
-    ctx.fillStyle = titleGrad;
-    ctx.fillText('赛博捏捏乐', CENTER_X, 54);
+    if (toy.id === 'catpaw') {
+      // Suspended micro-glitter sparkles that move with the silicone!
+      for (const sp of sparkles) {
+        const d = sampleDisplacementAt(sp.nx, sp.ny);
+        const sx = CENTER_X + sp.nx * (DRAW_SIZE * 0.48) + d.dx;
+        const sy = TOY_CY + sp.ny * (DRAW_SIZE * 0.48) + d.dy;
+        const tw = 0.45 + 0.55 * Math.sin(state.time * 3.2 + sp.phase);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.72 * tw})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sp.size * (0.8 + tw * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (toy.id === 'daifuku' || toy.id === 'pudding') {
+      // Cute reactive kawaii face warped by the soft-body displacement!
+      const faceNy = toy.id === 'daifuku' ? 0.14 : 0.18;
+      const d = sampleDisplacementAt(0, faceNy);
+      const fx = CENTER_X + d.dx * 0.9;
+      const fy = TOY_CY + faceNy * (DRAW_SIZE * 0.5) + d.dy * 0.9;
+      const squishY = clamp(1.0 + d.dh * 0.45, 0.65, 1.2);
+      const squishX = clamp(1.0 - d.dh * 0.25, 0.85, 1.3);
 
-    // 2. Score Glass Card (Top-Left)
-    drawRoundRect(24, 98, 152, 54, 14);
-    ctx.fillStyle = 'rgba(34, 24, 72, 0.68)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(140, 195, 255, 0.32)';
-    ctx.stroke();
+      ctx.translate(fx, fy);
+      ctx.scale(squishX, squishY);
+      ctx.strokeStyle = '#5c3c36';
+      ctx.fillStyle = '#5c3c36';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
 
-    ctx.fillStyle = '#ffd452';
-    ctx.font = 'bold 21px -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('★', 36, 120);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 22px -apple-system, sans-serif';
-    ctx.fillText(Math.round(state.displayScore).toLocaleString(), 60, 120);
-    ctx.fillStyle = 'rgba(190, 205, 255, 0.72)';
-    ctx.font = '600 10px -apple-system, sans-serif';
-    ctx.fillText('解压总分 SCORE', 38, 141);
-
-    // 3. COMBO Neon Pill (Top-Center-Right)
-    ctx.save();
-    ctx.translate(274, 125);
-    ctx.scale(state.comboPopScale, state.comboPopScale);
-    drawRoundRect(-84, -20, 168, 40, 20);
-    const comboGrad = ctx.createLinearGradient(-84, 0, 84, 0);
-    comboGrad.addColorStop(0, state.feverActive ? 'rgba(255, 190, 40, 0.42)' : 'rgba(255, 78, 184, 0.34)');
-    comboGrad.addColorStop(1, 'rgba(130, 88, 255, 0.34)');
-    ctx.fillStyle = comboGrad;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = state.feverActive ? '#ffe66d' : '#ff72cb';
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 18px -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(state.combo > 0 ? `COMBO x${state.combo}` : '随时开捏!', 0, 1);
-    ctx.restore();
-
-    // 4. Countdown + Fever Bar (y=164)
-    drawRoundRect(24, 164, 344, 34, 17);
-    ctx.fillStyle = 'rgba(22, 16, 52, 0.72)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = state.feverActive ? '#ffe66d' : 'rgba(104, 232, 255, 0.42)';
-    ctx.stroke();
-
-    const barX = 32, barY = 171, barW = 240, barH = 12;
-    drawRoundRect(barX, barY, barW, barH, 6);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.fill();
-
-    const timeRatio = state.mode === 'challenge' ? clamp(state.timeLeft / 30, 0, 1) : 1;
-    if (timeRatio > 0.01) {
-      drawRoundRect(barX, barY, Math.max(12, barW * timeRatio), barH, 6);
-      const tGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      tGrad.addColorStop(0, '#5ef5ff');
-      tGrad.addColorStop(0.55, '#d47cff');
-      tGrad.addColorStop(1, '#ff77b7');
-      ctx.fillStyle = tGrad;
-      ctx.fill();
+      if (state.faceSquint > 0.45) {
+        // Happy > < squint when being squished!
+        ctx.beginPath();
+        ctx.moveTo(-36, -8);
+        ctx.lineTo(-24, -1);
+        ctx.lineTo(-36, 6);
+        ctx.moveTo(36, -8);
+        ctx.lineTo(24, -1);
+        ctx.lineTo(36, 6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 6, 7.5, 0, Math.PI);
+        ctx.stroke();
+      } else {
+        // Glossy cute eyes
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(side * 28, -2, 6.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(side * 28 - 2, -4, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#5c3c36';
+        }
+        // Soft w-smile
+        ctx.beginPath();
+        ctx.arc(-5, 6, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.arc(5, 6, 5, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.stroke();
+      }
     }
 
-    // Fever mini progress line right underneath time bar
-    const fRatio = state.feverActive ? clamp(state.feverTimer / 5.5, 0, 1) : clamp(state.fever / 100, 0, 1);
-    drawRoundRect(barX, barY + 16, barW, 4, 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.fill();
-    if (fRatio > 0.01) {
-      drawRoundRect(barX, barY + 16, Math.max(6, barW * fRatio), 4, 2);
-      ctx.fillStyle = state.feverActive ? '#ffe66d' : '#ff6ec7';
+    // Falling wax shards for 脆皮爆浆
+    for (const s of shards) {
+      ctx.save();
+      ctx.globalAlpha = clamp(s.life / s.maxLife, 0, 1);
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.rot);
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.moveTo(0, -s.size);
+      ctx.lineTo(s.size * 0.85, s.size * 0.4);
+      ctx.lineTo(-s.size * 0.65, s.size * 0.75);
+      ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
 
-    // Timer text
-    ctx.font = '800 17px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = state.mode === 'challenge' && state.timeLeft <= 5 ? '#ff7b9c' : '#8ef7ff';
-    const secStr = state.mode === 'challenge'
-      ? `00:${String(Math.ceil(state.timeLeft)).padStart(2, '0')}`
-      : '∞ 自由';
-    ctx.fillText(secStr, 356, 182);
-
-    // 5. Right Utility Buttons (Mode & Sound)
-    const drawIconBtn = (rect, icon, active) => {
-      drawRoundRect(rect.x, rect.y, rect.w, rect.h, 13);
-      ctx.fillStyle = active ? 'rgba(98, 245, 255, 0.22)' : 'rgba(34, 24, 72, 0.68)';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = active ? '#62f5ff' : 'rgba(140, 195, 255, 0.34)';
-      ctx.stroke();
-      ctx.font = '20px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(icon, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
-    };
-    drawIconBtn(UI.modeBtn, state.mode === 'challenge' ? '⏱' : '∞', state.mode === 'free');
-    drawIconBtn(UI.soundBtn, sfx.muted ? '🔇' : '🔊', !sfx.muted);
-
-    // 6. Bottom 4-Material Selector Dock
-    drawRoundRect(22, 632, W - 44, 108, 22);
-    ctx.fillStyle = 'rgba(26, 18, 58, 0.72)';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = 'rgba(155, 195, 255, 0.28)';
-    ctx.stroke();
-
-    UI.dockSlots.forEach((slot, idx) => {
-      const m = MATERIALS[idx];
-      const active = state.material === m.id;
-      drawRoundRect(slot.x, slot.y, slot.w, slot.h, 16);
-      ctx.fillStyle = active ? 'rgba(98, 245, 255, 0.16)' : 'rgba(42, 30, 84, 0.56)';
-      ctx.fill();
-      ctx.lineWidth = active ? 2.4 : 1.2;
-      ctx.strokeStyle = active ? '#62f5ff' : 'rgba(160, 190, 255, 0.2)';
-      ctx.stroke();
-
-      // Custom mini vector icon for each material
-      const ix = slot.x + slot.w / 2;
-      const iy = slot.y + 34;
-      drawDockIcon(m.id, ix, iy);
-
-      ctx.font = active ? '700 14px "PingFang SC", sans-serif' : '500 13px "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = active ? '#ffffff' : 'rgba(210, 220, 255, 0.78)';
-      ctx.fillText(m.label, ix, slot.y + 75);
-    });
-
-    // 7. Bottom Auto & Reset Pills
-    const drawPill = (r, label, active) => {
-      drawRoundRect(r.x, r.y, r.w, r.h, 18);
-      ctx.fillStyle = active ? 'rgba(98, 245, 255, 0.24)' : 'rgba(30, 22, 64, 0.7)';
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = active ? '#62f5ff' : 'rgba(155, 195, 255, 0.28)';
-      ctx.stroke();
-      ctx.font = '600 13px "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = active ? '#a4fcff' : 'rgba(220, 230, 255, 0.85)';
-      ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 1);
-    };
-    drawPill(UI.autoBtn, state.autoPlay ? '⚡ AUTO 运行中' : '⚡ AUTO 托管', state.autoPlay);
-    drawPill(UI.resetBtn, '↻ 重置', false);
-
-    // 8. First-frame zero-friction touch prompt
-    if (state.hintAlpha > 0.02 && !state.finished) {
-      ctx.globalAlpha = state.hintAlpha * (0.72 + 0.28 * Math.sin(state.time * 4.2));
-      drawRoundRect(CENTER_X - 118, 578, 236, 36, 18);
-      ctx.fillStyle = 'rgba(18, 12, 46, 0.78)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(98, 245, 255, 0.55)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '600 14px "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('👆 点按或滑动，立刻解压', CENTER_X, 597);
-    }
     ctx.restore();
   }
 
-  function drawDockIcon(id, x, y) {
+  function drawPvcBagOverlay() {
+    if (!state.bagMode) return;
     ctx.save();
-    if (id === 'jelly') {
-      const g = ctx.createLinearGradient(x - 16, y - 16, x + 16, y + 16);
-      g.addColorStop(0, '#78f5ff');
-      g.addColorStop(0.5, '#ff6ec7');
-      g.addColorStop(1, '#b65dff');
-      drawRoundRect(x - 17, y - 15, 34, 30, 9);
-      ctx.fillStyle = g;
+    const bx = 34;
+    const by = 188;
+    const bw = W - 68;
+    const bh = 424;
+
+    // 1. Subtle translucent plastic bag body
+    drawRoundRect(bx, by, bw, bh, 22);
+    const bagGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+    bagGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    bagGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.04)');
+    bagGrad.addColorStop(0.7, 'rgba(225, 245, 255, 0.14)');
+    bagGrad.addColorStop(1, 'rgba(255, 255, 255, 0.26)');
+    ctx.fillStyle = bagGrad;
+    ctx.fill();
+
+    // Heat-sealed outer & inner seams
+    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.stroke();
+
+    drawRoundRect(bx + 9, by + 34, bw - 18, bh - 43, 14);
+    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.stroke();
+
+    // Top zip-lock rail + red/pink accent line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(bx + 12, by + 24);
+    ctx.lineTo(bx + bw - 12, by + 24);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(240, 120, 156, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(bx + 12, by + 28);
+    ctx.lineTo(bx + bw - 12, by + 28);
+    ctx.stroke();
+
+    // Glossy diagonal specular ribbons across the PVC pouch
+    ctx.save();
+    drawRoundRect(bx, by, bw, bh, 22);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.beginPath();
+    ctx.moveTo(bx - 20, by + 110);
+    ctx.lineTo(bx + 135, by - 10);
+    ctx.lineTo(bx + 185, by - 10);
+    ctx.lineTo(bx - 20, by + 170);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(bx + bw - 150, by + bh + 10);
+    ctx.lineTo(bx + bw + 20, by + bh - 140);
+    ctx.lineTo(bx + bw + 20, by + bh - 95);
+    ctx.lineTo(bx + bw - 105, by + bh + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dynamic finger-centered plastic crinkle reflections when squishing!
+    if (state.bagCrinkleEnergy > 0.03) {
+      const e = state.bagCrinkleEnergy;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 * e})`;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 7; k++) {
+        const ang = (k / 7) * Math.PI * 2 + 0.4;
+        const r1 = 22 + (k % 2) * 8;
+        const r2 = 58 + e * 44 + (k % 3) * 14;
+        ctx.beginPath();
+        ctx.moveTo(state.bagFocusX + Math.cos(ang) * r1, state.bagFocusY + Math.sin(ang) * r1);
+        ctx.quadraticCurveTo(
+          state.bagFocusX + Math.cos(ang + 0.14) * ((r1 + r2) * 0.52),
+          state.bagFocusY + Math.sin(ang + 0.14) * ((r1 + r2) * 0.52),
+          state.bagFocusX + Math.cos(ang) * r2,
+          state.bagFocusY + Math.sin(ang) * r2
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // ---------- Minimalist Zero-Anxiety HUD ----------
+  function drawDockMiniIcon(id, x, y) {
+    ctx.save();
+    if (id === 'catpaw') {
+      ctx.fillStyle = '#ffe5ee';
+      ctx.strokeStyle = '#f09cb6';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 15, 12, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 1.5;
       ctx.stroke();
-    } else if (id === 'bubble') {
-      drawSoapBubble(x - 7, y - 4, 12, 195, false);
-      drawSoapBubble(x + 10, y + 5, 10, 305, false);
-      drawSoapBubble(x + 8, y - 11, 6, 50, false);
-    } else if (id === 'woodfish') {
-      const g = ctx.createLinearGradient(x - 16, y - 12, x + 16, y + 14);
-      g.addColorStop(0, '#72ffe0');
-      g.addColorStop(1, '#127688');
+      ctx.fillStyle = '#ff8bb0';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 6, 8, 6.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const toes = [[-12, -5], [-4.5, -11], [4.5, -11], [12, -5]];
+      for (const [tx, ty] of toes) {
+        ctx.beginPath();
+        ctx.arc(x + tx, y + ty, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (id === 'daifuku') {
+      ctx.fillStyle = '#fff9f2';
+      ctx.strokeStyle = '#e8c4b4';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 17, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4d63';
+      ctx.beginPath();
+      ctx.arc(x, y - 6, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6ec478';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 1.5, 6.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (id === 'crisp') {
+      const g = ctx.createLinearGradient(x - 14, y - 12, x + 14, y + 14);
+      g.addColorStop(0, '#c8eaff');
+      g.addColorStop(1, '#cbbdff');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(x, y + 2, 18, 13, 0, 0, Math.PI * 2);
+      ctx.arc(x, y + 2, 15, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ffd466';
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = '#0c1f30';
-      ctx.fillRect(x - 14, y + 2, 18, 3.5);
-    } else if (id === 'slime') {
-      const g = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, 20);
-      g.addColorStop(0, '#b6ffe0');
-      g.addColorStop(0.6, '#45f7b0');
-      g.addColorStop(1, '#4d98ff');
-      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(x - 17, y + 12);
-      ctx.bezierCurveTo(x - 20, y - 14, x + 20, y - 14, x + 17, y + 12);
-      ctx.quadraticCurveTo(x + 8, y + 17, x, y + 12);
-      ctx.quadraticCurveTo(x - 8, y + 17, x - 17, y + 12);
+      ctx.moveTo(x - 7, y - 6);
+      ctx.lineTo(x + 1, y + 1);
+      ctx.lineTo(x - 4, y + 9);
+      ctx.moveTo(x + 1, y + 1);
+      ctx.lineTo(x + 8, y - 3);
+      ctx.stroke();
+    } else if (id === 'pudding') {
+      ctx.fillStyle = '#ffe28a';
+      ctx.beginPath();
+      ctx.moveTo(x - 16, y + 13);
+      ctx.lineTo(x - 12, y - 8);
+      ctx.quadraticCurveTo(x, y - 14, x + 12, y - 8);
+      ctx.lineTo(x + 16, y + 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#994b1e';
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y - 3);
+      ctx.quadraticCurveTo(x - 6, y + 2, x, y - 2);
+      ctx.quadraticCurveTo(x + 6, y + 2, x + 12, y - 3);
+      ctx.lineTo(x + 11, y - 9);
+      ctx.quadraticCurveTo(x, y - 14, x - 11, y - 9);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // ---------- Shareable Result Card (30s Challenge Complete) ----------
-  function getResultProfile() {
-    const s = state.score;
-    if (s >= 2800) return { rank: 'SSS', title: '赛博捏捏宗师', stress: '99.9%', color: '#ffe66d' };
-    if (s >= 1800) return { rank: 'S+', title: '指尖解压战神', stress: '98.6%', color: '#ff72cb' };
-    if (s >= 1000) return { rank: 'S', title: '情绪稳如老狗', stress: '95.2%', color: '#62f5ff' };
-    return { rank: 'A', title: '佛系摸鱼大师', stress: '88.8%', color: '#45f7b0' };
-  }
-
-  function getFavMaterialLabel() {
-    let best = 'jelly';
-    let bestN = -1;
-    for (const m of MATERIALS) {
-      const n = state.materialHits[m.id] || 0;
-      if (n > bestN) { bestN = n; best = m.id; }
-    }
-    return (MATERIALS.find((m) => m.id === best) || MATERIALS[0]).label;
-  }
-
-  function drawResultCard() {
-    if (!state.finished) return;
+  function drawHUD() {
+    const toy = currentToy();
     ctx.save();
-    const a = clamp(state.resultAnim, 0, 1);
-    ctx.fillStyle = `rgba(9, 6, 24, ${0.76 * a})`;
-    ctx.fillRect(0, 0, W, H);
 
-    // Confetti
-    for (const c of confetti) {
+    // 1. Clean Top-Left Title & Subtle Tactile Subtitle
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#5c4146';
+    ctx.font = '800 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(toy.name, 28, 56);
+
+    ctx.fillStyle = 'rgba(116, 86, 94, 0.78)';
+    ctx.font = '500 13px "PingFang SC", sans-serif';
+    ctx.fillText(toy.subtitle, 28, 84);
+
+    // 2. Top-Right Minimal Frosted Buttons: 隔袋捏 & 声音
+    const drawIconBtn = (r, icon, active, badge) => {
+      drawRoundRect(r.x, r.y, r.w, r.h, 15);
+      ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.62)';
+      ctx.fill();
+      ctx.lineWidth = active ? 2 : 1.2;
+      ctx.strokeStyle = active ? toy.accent : 'rgba(255, 255, 255, 0.9)';
+      ctx.stroke();
+      ctx.font = '20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5c4146';
+      ctx.fillText(icon, r.x + r.w / 2, r.y + r.h / 2 + 1);
+      if (badge) {
+        ctx.font = '700 9px "PingFang SC", sans-serif';
+        ctx.fillStyle = active ? toy.accent : 'rgba(116, 86, 94, 0.72)';
+        ctx.fillText(badge, r.x + r.w / 2, r.y + r.h + 11);
+      }
+    };
+    drawIconBtn(UI.bagBtn, '🛍️', state.bagMode, state.bagMode ? '隔袋中' : '隔袋捏');
+    drawIconBtn(UI.soundBtn, sfx.muted ? '🔇' : '🔊', !sfx.muted, sfx.muted ? '静音' : '音效');
+
+    // 3. First-time Gentle Gesture Prompt (fades out cleanly after first squish)
+    if (state.hintAlpha > 0.02) {
       ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.rot);
-      ctx.fillStyle = c.color;
-      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.globalAlpha = state.hintAlpha * (0.72 + 0.28 * Math.sin(state.time * 3.2));
+      drawRoundRect(CENTER_X - 134, 588, 268, 34, 17);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+      ctx.fill();
+      ctx.fillStyle = '#6e4e54';
+      ctx.font = '600 13px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('长按压出指印 · 拖动揉捏 · 双指挤扁', CENTER_X, 605);
       ctx.restore();
     }
 
-    const scale = 0.85 + 0.15 * a;
-    ctx.translate(CENTER_X, CENTER_Y - 10);
-    ctx.scale(scale, scale);
-    ctx.translate(-CENTER_X, -(CENTER_Y - 10));
+    // 4. Context Pills (Softness Preset + Crisp Wax Recoat)
+    const showRecoat = toy.id === 'crisp' && state.shellIntactRatio < 0.96;
+    const feelRect = showRecoat
+      ? { x: CENTER_X - 122, y: 634, w: 130, h: 34 }
+      : { x: CENTER_X - 68, y: 634, w: 136, h: 34 };
+    UI.feelPill.x = feelRect.x;
+    UI.feelPill.w = feelRect.w;
 
-    const prof = getResultProfile();
-    drawRoundRect(42, 168, W - 84, 480, 28);
-    const cardBg = ctx.createLinearGradient(42, 168, W - 42, 648);
-    cardBg.addColorStop(0, 'rgba(38, 22, 82, 0.96)');
-    cardBg.addColorStop(1, 'rgba(20, 16, 54, 0.96)');
-    ctx.fillStyle = cardBg;
+    drawRoundRect(feelRect.x, feelRect.y, feelRect.w, feelRect.h, 17);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.fill();
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = prof.color;
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.stroke();
-
+    ctx.fillStyle = '#6b4f56';
+    ctx.font = '600 12.5px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(195, 220, 255, 0.85)';
-    ctx.font = '700 15px "PingFang SC", sans-serif';
-    ctx.fillText('— 今日解压指数报告 —', CENTER_X, 206);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`手感：${FEEL_MODES[state.feelIndex].label}`, feelRect.x + feelRect.w / 2, feelRect.y + 17);
 
-    // Rank Circle
-    ctx.beginPath();
-    ctx.arc(CENTER_X, 274, 46, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    if (showRecoat) {
+      const rr = { x: CENTER_X + 18, y: 634, w: 104, h: 34 };
+      UI.recoatPill.x = rr.x;
+      UI.recoatPill.w = rr.w;
+      drawRoundRect(rr.x, rr.y, rr.w, rr.h, 17);
+      ctx.fillStyle = toy.accent;
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 12.5px "PingFang SC", sans-serif';
+      ctx.fillText('✨ 重新裹蜡', rr.x + rr.w / 2, rr.y + 17);
+    }
+
+    // 5. Bottom 4-Squishy Frosted Cream Dock
+    drawRoundRect(22, 678, W - 44, 102, 26);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = prof.color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.stroke();
 
-    ctx.fillStyle = prof.color;
-    ctx.font = '900 38px -apple-system, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prof.rank, CENTER_X, 276);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 26px "PingFang SC", sans-serif';
-    ctx.fillText(`「${prof.title}」`, CENTER_X, 348);
-
-    // 2x2 Stats Grid
-    const stats = [
-      { k: '解压总分', v: state.score.toLocaleString() },
-      { k: '最高连击', v: `x${state.maxCombo}` },
-      { k: '压力释放', v: prof.stress },
-      { k: '本命材质', v: getFavMaterialLabel() },
-    ];
-    stats.forEach((st, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const sx = 66 + col * 164;
-      const sy = 382 + row * 78;
-      drawRoundRect(sx, sy, 152, 66, 14);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    UI.dockSlots.forEach((slot, idx) => {
+      const t = TOYS[idx];
+      const active = state.toyIndex === idx;
+      drawRoundRect(slot.x, slot.y, slot.w, slot.h, 18);
+      ctx.fillStyle = active ? 'rgba(255, 255, 255, 0.96)' : 'rgba(255, 255, 255, 0.36)';
       ctx.fill();
-      ctx.fillStyle = 'rgba(190, 205, 255, 0.72)';
-      ctx.font = '500 12px "PingFang SC", sans-serif';
-      ctx.fillText(st.k, sx + 76, sy + 22);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 20px -apple-system, sans-serif';
-      ctx.fillText(st.v, sx + 76, sy + 46);
+      ctx.lineWidth = active ? 2.2 : 1.0;
+      ctx.strokeStyle = active ? t.accent : 'rgba(255, 255, 255, 0.72)';
+      ctx.stroke();
+
+      drawDockMiniIcon(t.id, slot.x + slot.w / 2, slot.y + 34);
+      ctx.font = active ? '700 13.5px "PingFang SC", sans-serif' : '500 13px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = active ? '#4f353b' : 'rgba(116, 86, 94, 0.8)';
+      ctx.fillText(t.short, slot.x + slot.w / 2, slot.y + 70);
     });
 
-    ctx.fillStyle = 'rgba(165, 235, 255, 0.75)';
-    ctx.font = '500 12px "PingFang SC", sans-serif';
-    ctx.fillText('截图发评论区晒出你的解压称号 👇', CENTER_X, 550);
-
-    // Buttons
-    drawRoundRect(UI.replayBtn.x, UI.replayBtn.y, UI.replayBtn.w, UI.replayBtn.h, 16);
-    const btn1 = ctx.createLinearGradient(UI.replayBtn.x, 0, UI.replayBtn.x + UI.replayBtn.w, 0);
-    btn1.addColorStop(0, '#ff5eb8');
-    btn1.addColorStop(1, '#7a5cff');
-    ctx.fillStyle = btn1;
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 16px "PingFang SC", sans-serif';
-    ctx.fillText('再来 30 秒', UI.replayBtn.x + UI.replayBtn.w / 2, UI.replayBtn.y + 27);
-
-    drawRoundRect(UI.freeModeBtn.x, UI.freeModeBtn.y, UI.freeModeBtn.w, UI.freeModeBtn.h, 16);
-    ctx.fillStyle = 'rgba(98, 245, 255, 0.18)';
-    ctx.fill();
-    ctx.strokeStyle = '#62f5ff';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = '#a4fcff';
-    ctx.fillText('自由无限捏', UI.freeModeBtn.x + UI.freeModeBtn.w / 2, UI.freeModeBtn.y + 27);
-
     ctx.restore();
   }
 
-  // ---------- Particles / Ripples / Float Text Renderer ----------
-  function updateAndDrawEffects(dt) {
-    // Ripples
-    for (let i = ripples.length - 1; i >= 0; i--) {
-      const r = ripples[i];
-      r.r += (r.maxR - r.r) * Math.min(1, dt * 8.5);
-      r.alpha -= dt * 2.1;
-      if (r.alpha <= 0) {
-        ripples.splice(i, 1);
-        continue;
-      }
-      ctx.save();
-      ctx.globalAlpha = r.alpha;
-      ctx.strokeStyle = r.color;
-      ctx.lineWidth = 3 * r.alpha;
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Particles
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        particles.splice(i, 1);
-        continue;
-      }
-      p.vy += 320 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vrot * dt;
-      const a = clamp(p.life / p.maxLife, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      if (p.shape === 'star') {
-        drawStarPath(0, 0, p.size * 1.15, p.size * 0.45, 4);
-        ctx.fill();
-      } else if (p.shape === 'shard') {
-        ctx.beginPath();
-        ctx.moveTo(0, -p.size);
-        ctx.lineTo(p.size * 0.8, p.size * 0.4);
-        ctx.lineTo(-p.size * 0.6, p.size * 0.7);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // Floating score / zen text
-    for (let i = floatTexts.length - 1; i >= 0; i--) {
-      const f = floatTexts[i];
-      f.life -= dt;
-      if (f.life <= 0) {
-        floatTexts.splice(i, 1);
-        continue;
-      }
-      f.y += f.vy * dt;
-      f.vy *= 0.96;
-      f.scale = lerp(f.scale, 1.0, Math.min(1, dt * 15));
-      const a = clamp(f.life / (f.maxLife * 0.6), 0, 1);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.translate(f.x, f.y);
-      ctx.scale(f.scale, f.scale);
-      ctx.font = `800 ${f.size}px "PingFang SC", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(18, 8, 42, 0.85)';
-      ctx.strokeText(f.text, 0, 0);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, 0, 0);
-      ctx.restore();
-    }
-  }
-
-  // ---------- Main Update & Render Loop ----------
+  // ---------- Main Animation Loop ----------
   let lastTs = performance.now();
 
-  function update(dt) {
-    state.time += dt;
-    state.displayScore = lerp(state.displayScore, state.score, Math.min(1, dt * 14));
-    state.comboPopScale = lerp(state.comboPopScale, 1, Math.min(1, dt * 12));
-    state.shake = Math.max(0, state.shake - dt * 26);
-
-    if (state.comboTimer > 0) {
-      state.comboTimer -= dt;
-      if (state.comboTimer <= 0) state.combo = 0;
-    }
-
-    if (state.feverActive) {
-      state.feverTimer -= dt;
-      if (state.feverTimer <= 0) {
-        state.feverActive = false;
-        state.fever = 0;
-      }
-    }
-
-    if (state.mode === 'challenge' && state.started && !state.finished) {
-      state.timeLeft -= dt;
-      if (state.timeLeft <= 0) {
-        state.timeLeft = 0;
-        state.finished = true;
-        state.autoPlay = false;
-        sfx.play('fever', 0.95);
-        spawnConfetti();
-      }
-    }
-
-    if (state.finished) {
-      state.resultAnim = Math.min(1, state.resultAnim + dt * 4.5);
-      for (const c of confetti) {
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        c.rot += c.vrot * dt;
-        if (c.y > H + 20) {
-          c.y = -15;
-          c.x = rand(20, W - 20);
-        }
-      }
-    }
-
-    // Auto-play ASMR mode
-    if (state.autoPlay && !state.finished) {
-      state.autoTimer -= dt;
-      if (state.autoTimer <= 0) {
-        state.autoTimer = state.material === 'bubble' ? 0.16 : 0.34;
-        if (state.material === 'jelly') {
-          squishJelly(jelly.cx + rand(-55, 55), jelly.cy + rand(-55, 55), 0.9, false);
-        } else if (state.material === 'bubble') {
-          const alive = bubblePad.cells.filter((b) => !b.popped && b.scale > 0.6);
-          if (alive.length) {
-            const pick = alive[Math.floor(Math.random() * alive.length)];
-            popBubbleAt(pick.x, pick.y);
-          }
-        } else if (state.material === 'woodfish') {
-          strikeWoodfish(woodfish.cx, woodfish.cy);
-        } else if (state.material === 'slime') {
-          interactSlime(slime.cx + rand(-60, 60), slime.cy + rand(-60, 60), false);
-        }
-      }
-    }
-
-    // Ambient motes
-    for (const m of bgMotes) {
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      if (m.y < -10) { m.y = H + 10; m.x = rand(0, W); }
-      if (m.x < -10) m.x = W + 10;
-      if (m.x > W + 10) m.x = -10;
-    }
-
-    updateJelly(dt);
-    updateBubblePad(dt);
-    updateWoodfish(dt);
-    updateSlime(dt);
-  }
-
-  function render(dt) {
-    ctx.save();
-    if (state.shake > 0.2) {
-      ctx.translate(rand(-state.shake, state.shake), rand(-state.shake, state.shake));
-    }
-    drawBackground();
-
-    if (state.material === 'jelly') drawJelly();
-    else if (state.material === 'bubble') drawBubblePad();
-    else if (state.material === 'woodfish') drawWoodfish();
-    else if (state.material === 'slime') drawSlime();
-
-    updateAndDrawEffects(dt);
-    drawHUD();
-    drawResultCard();
-    ctx.restore();
-  }
-
   function loop(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    update(dt);
-    render(dt);
+    state.time += dt;
+
+    stepPhysics(dt);
+    renderSquishyBuffer();
+
+    drawBackground();
+    drawContactShadow();
+
+    // Draw smooth bilinearly-upscaled 2.5D volumetric squishy
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(simCanvas, DRAW_X, DRAW_Y, DRAW_SIZE, DRAW_SIZE);
+    ctx.restore();
+
+    drawToyDetails();
+    drawPvcBagOverlay();
+    drawHUD();
+
     requestAnimationFrame(loop);
   }
 
-  // Expose minimal debug/audit hook for automated playtesting
-  window.__CYBER_SQUISHY__ = {
+  // Verification / Audit Hook
+  window.__SQUISHY_STUDIO__ = {
     getState: () => ({
-      material: state.material,
-      mode: state.mode,
-      score: state.score,
-      combo: state.combo,
-      maxCombo: state.maxCombo,
-      timeLeft: state.timeLeft,
-      feverActive: state.feverActive,
-      finished: state.finished,
-      meritCount: state.meritCount,
+      toy: currentToy().id,
+      feel: FEEL_MODES[state.feelIndex].id,
+      bagMode: state.bagMode,
+      squishCount: state.squishCount,
+      totalCompression: Number(state.totalCompression.toFixed(3)),
+      shellIntactRatio: Number(state.shellIntactRatio.toFixed(3)),
     }),
-    forceFinish: () => {
-      state.started = true;
-      state.timeLeft = 0.05;
+    selectToy: (id) => {
+      const idx = TOYS.findIndex((t) => t.id === id);
+      if (idx >= 0) {
+        state.toyIndex = idx;
+        buildToyGeometry(id);
+      }
+    },
+    toggleBag: (val) => {
+      state.bagMode = typeof val === 'boolean' ? val : !state.bagMode;
     },
   };
 

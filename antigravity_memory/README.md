@@ -11,12 +11,12 @@
 ## 当前项目总览（持续更新）
 
 - **项目目标**：面向 **抖音小站**（2026 年 12 月上线）的竖屏互动小游戏 / 互动内容（“短游戏”）开发。
-- **首款立项作品**：**《赛博捏捏乐 / 解压泡泡工坊》**（9:16 竖屏物理解压互动小游戏，HTML5 Canvas 2D + 程序合成音效；包含果冻、气泡、木鱼、史莱姆四种材质、30 秒解压挑战、连击暴击特效与“今日解压指数”结果卡片）。
-- **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`
-- **当前阶段**：**《赛博捏捏乐 / 解压泡泡工坊》v1.0 已完成开发、自动化 9:16 试玩与视觉审核并推送至 `main` 主干**！包含纯 Canvas 2D 引擎（零 DOM 界面，天然适配抖音小站规范）、8 组程序合成 ASMR WAV 音效（Web/手机浏览器走零延迟 WebAudio `AudioBuffer`，抖音小站容器走 `new Audio()` 多通道播放池）、4 种物理互动材质、Fever x2 狂热模式、30 秒挑战 + 自由无限捏双模式及「今日解压指数报告」可晒图结算卡片，并已开启 GitHub Pages 在线试玩。等待用户账号（**多彩叶子**）抖音小站资格审核通过后即可用 CLI 扫码授权、转换校验并真机预览投稿。
+- **首款立项作品**：**《治愈捏捏乐 / Taba Squishy Studio》v2.0**（由旧版《赛博捏捏乐》全面重构；9:16 竖屏纯 Canvas 2D + `144×144` 实时 2.5D 体积软体物理引擎，支持真实指压凹坑与 3D 法线光影、体积守恒鼓包、单指揉搓、双指捏扁、慢回弹、脆皮碎蜡壳、可选「隔袋捏」PVC 自封袋与 9 组动作驱动 ASMR 音效）。
+- **视觉参考图**：`docs/assets/cyber_squishy_preview.jpg`（v1.0 历史参考）
+- **当前阶段**：**《治愈捏捏乐》v2.0 已完成 2.5D 软体物理重构、9 组新 ASMR 音效合成、450×800 视口实测与双线性抗锯齿优化并推送至 `main` 主干**！包含粉嫩猫爪（Taba 硅胶）、草莓大福（慢回弹食玩）、脆皮爆浆（可碎蜡壳 + 重新裹蜡）、焦糖布丁（Duang~ Q 弹波纹）4 款治愈系捏捏，零焦虑极简界面，支持 GitHub Pages 手机在线试玩与抖音小站双音频路径兼容。等待用户体验反馈及账号（**多彩叶子**）抖音小站资格审核通过后即可推进投稿。
 - **核心代码与构建产物**：
   - 游戏主源码：`games/cyber-squishy/index.html`、`games/cyber-squishy/game.js`
-  - ASMR 音效资产（8 个 WAV，共 80.4 KB）：`games/cyber-squishy/assets/audio/*.wav`
+  - ASMR 音效资产（9 个 WAV，共 74.9 KB）：`games/cyber-squishy/assets/audio/*.wav`
   - 手机在线试玩入口（GitHub Pages）：`https://123x4.github.io/douyin_software/`（根目录 `index.html` 自动跳转至 `games/cyber-squishy/index.html`）
   - 音效合成脚本：`scripts/generate_audio.py`
 - **官方关键入口**：
@@ -94,3 +94,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 017 | 2026-12-31 | [2026-12-31_round-017_repo-read-and-context-sync.md](./2026-12-31_round-017_repo-read-and-context-sync.md) | 通读全仓源码与最新双端记忆（含 Codex Round 003），完成上下文同步并向用户汇总项目现状 |
 | Round 018 | 2026-12-31 | [2026-12-31_round-018_confirm-remote-push-status.md](./2026-12-31_round-018_confirm-remote-push-status.md) | 核对并向用户确认 `main` 分支（含 Round 017 与 Codex Round 003）已推送至 `origin/main` |
 | Round 019 | 2026-12-31 | [2026-12-31_round-019_squishy-research-and-redesign-plan.md](./2026-12-31_round-019_squishy-research-and-redesign-plan.md) | 全网调研爆款电子捏捏（Taba 猫爪/脆皮/Super Slime/捏捏啵）核心解压机制，诊断 v1.0 痛点并提出重构方案供用户拍板 |
+| Round 020 | 2026-12-31 | [2026-12-31_round-020_rebuild-volumetric-squishy-engine.md](./2026-12-31_round-020_rebuild-volumetric-squishy-engine.md) | 全面重构为《治愈捏捏乐》v2.0：2.5D 高度场+位移场软体物理、4 款治愈系捏捏、隔袋捏 PVC 袋、9 组动作驱动 ASMR 与轮廓抗锯齿优化 |
