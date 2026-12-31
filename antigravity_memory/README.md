@@ -77,3 +77,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 006 | 2026-12-31 | [2026-12-31_round-006_persist-repo-env-json.md](./2026-12-31_round-006_persist-repo-env-json.md) | 持久化仓库级 `.agents/environment.json`，连续两次验证幂等性并通过 PR 提交 |
 | Round 007 | 2026-12-31 | [2026-12-31_round-007_explain-pr-merge.md](./2026-12-31_round-007_explain-pr-merge.md) | 向用户解释“合并 PR”的含义与操作方式，并提供代为合并选项 |
 | Round 008 | 2026-12-31 | [2026-12-31_round-008_merge-pr-and-main-only-workflow.md](./2026-12-31_round-008_merge-pr-and-main-only-workflow.md) | 合并 PR #1 到 `main` 并清理临时分支，确立后续仅在 `main` 主干直接提交推送的约定 |
+| Round 009 | 2026-12-31 | [2026-12-31_round-009_explain-preview-methods.md](./2026-12-31_round-009_explain-preview-methods.md) | 说明作品开发期与发布前的多种预览方式（Antigravity 内置交互预览、GitHub Pages 手机网页预览、抖音小站真机二维码与门户模拟器） |
