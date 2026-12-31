@@ -38,8 +38,9 @@
     }
     @media (max-width: 560px) {
       #stage-wrap {
-        width: 100vw;
+        width: min(100vw, 56.25dvh);
         height: 100vh;
+        height: 100dvh;
         max-width: none;
         max-height: none;
         border-radius: 0;
@@ -62,6 +63,6 @@
   <div id="stage-wrap">
     <canvas id="game-canvas"></canvas>
   </div>
-  <script src="./game.js?v=3.0"></script>
+  <script src="./game.js?v=4.0"></script>
 </body>
 </html>

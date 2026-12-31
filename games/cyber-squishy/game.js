@@ -1,5 +1,5 @@
 /**
- * 《超薄蜡 · 脆皮捏捏工坊》 v3.0 — Pure Canvas 2D Fluid Metaball & Crisp Wax Engine
+ * 《超薄蜡 · 脆皮捏捏工坊》 v4.0 — Pure Canvas 2D Fluid Metaball & Crisp Wax Engine
  * Inspired by viral Douyin "超薄蜡脆皮捏捏" mini-games, elevated with:
  * - Warm photorealistic light-oak wooden studio board (pre-rendered offscreen)
  * - Dual-layer physics: Brittle ultra-thin wax crust + cohesive viscous fluid slime blobs
@@ -9,7 +9,7 @@
  *     grounded drop shadows, dynamic two-tone marble color mixing, and crisp fracture rims
  *   * Elastic glossy slime strands (泥丝) on drag or two-finger stretch + curled tips (泥尖)
  *   * 3D glossy gel splatters onto the wooden board
- * - 6 handcrafted toys + 图鉴 (Collection) + 工坊 (DIY Mix-in & Tint Studio)
+ * - 7 handcrafted toys + 图鉴 (Collection) + 工坊 (DIY Mix-in & Tint Studio)
  * - Full toolbar: 装袋 / 蜡厚 / 手感 / 调馅 / 震动 / 喜欢 + 上一个 / 重捏 / 下一个
  * - Zero DOM UI inside the stage; dual WebAudio + Douyin `new Audio()` ASMR pool
  */
@@ -27,8 +27,8 @@
   const PLAY_CY = PLAY_Y + PLAY_H / 2 - 6;
 
   // Metaball 2.5D field resolution (fast 60fps on mobile + silky bilinear upscale)
-  const MW = 128;
-  const MH = 146;
+  const MW = 288;
+  const MH = 328;
   const MN = MW * MH;
 
   const canvas = document.getElementById('game-canvas');
@@ -49,12 +49,15 @@
   const woodCtx = woodCanvas.getContext('2d');
 
   // ---------- HiDPI Resize ----------
-  let dpr = 1;
+  let dpr = 1, marginY = 0, dirty = true;
   function resizeCanvas() {
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const rect = canvas.getBoundingClientRect();
+    marginY = Math.max(0,(W * rect.height/rect.width - H)/2);
+    canvas.height = Math.round((H+2*marginY) * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, marginY*dpr);
+    dirty = true;
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -111,6 +114,7 @@
 
   // ---------- Action-Driven ASMR Sound Manager ----------
   const SOUND_FILES = {
+    foam_squish: './assets/audio/foam_squish.wav',
     wax_crack_1: './assets/audio/wax_crack_1.wav',
     wax_crack_2: './assets/audio/wax_crack_2.wav',
     wax_crack_3: './assets/audio/wax_crack_3.wav',
@@ -254,6 +258,7 @@
       this.indices[key] = idx + 1;
       const audio = pool[idx];
       try {
+        audio.playbackRate = rate;
         audio.volume = clamp(volume, 0, 1);
         audio.currentTime = 0;
         const p = audio.play();
@@ -282,8 +287,30 @@
 
   const sfx = new SoundManager();
 
-  // ---------- 6 Handcrafted Crispy-Wax Toys ----------
+  // ---------- 7 Handcrafted Crispy-Wax Toys ----------
   const TOYS = [
+    {
+      id: 'honey_orange', name: '爆浆小蜜橘', series: '鲜果季',
+      promptIntact: '按住压碎橘皮，划开看流心',
+      promptCrack: '沿着裂口划一圈，把果肉挤出来',
+      promptMix: '双指慢慢拉开，试试蜜橘拉丝',
+      previewColor: '#ff9124',
+      buildBlobs() {
+        const fruit = [];
+        for (let ring = 0; ring <= 3; ring++) {
+          const count = Math.max(1, ring * 6);
+          for (let i = 0; i < count; i++) {
+            const a = i * Math.PI * 2 / count + ring * 0.23;
+            const r = ring * 41 + Math.sin(i * 13.2) * 5;
+            const x = CX + r * Math.cos(a), y = PLAY_CY + r * Math.sin(a) * 0.94;
+            const cream = (i + ring) % 4 === 1;
+            fruit.push({x, y, restX:x, restY:y, r:30, group:0,
+              sr:255, sg:147, sb:24, cr:255, cg:cream ? 223 : 102, cb:cream ? 139 : 9});
+          }
+        }
+        return fruit;
+      }
+    },
     {
       id: 'milk_bars',
       num: '01',
@@ -299,14 +326,14 @@
       previewColor: '#f5a5be',
       buildBlobs() {
         const list = [];
-        const xs = [PLAY_CX - 84, PLAY_CX, PLAY_CX + 84];
+        const xs = [PLAY_CX - 104, PLAY_CX, PLAY_CX + 104];
         xs.forEach((bx, gIdx) => {
           for (let k = 0; k < 5; k++) {
-            const by = PLAY_CY - 82 + k * 41;
+            const by = PLAY_CY - 106 + k * 53;
             const isDip = k >= 3;
             list.push({
               x: bx, y: by, restX: bx, restY: by,
-              r: 29, group: gIdx,
+              r: 42, group: gIdx,
               cr: isDip ? 242 : 252, cg: isDip ? 108 : 232, cb: isDip ? 146 : 236,
               sr: isDip ? 252 : 250, sg: isDip ? 196 : 246, sb: isDip ? 210 : 240,
             });
@@ -582,6 +609,8 @@
     },
   ];
 
+  TOYS.forEach((toy,i) => toy.num = String(i + 1).padStart(2,'0'));
+
   const WAX_LEVELS = [
     { id: 'thin', label: '超薄', hp: 0.75, flakes: 5 },
     { id: 'normal', label: '原厚', hp: 1.15, flakes: 7 },
@@ -613,10 +642,6 @@
   const colR = new Float32Array(MN);
   const colG = new Float32Array(MN);
   const colB = new Float32Array(MN);
-  const shField = new Float32Array(MN);
-  const shR = new Float32Array(MN);
-  const shG = new Float32Array(MN);
-  const shB = new Float32Array(MN);
 
   let blobs = [];
   let flakes = [];      // Crisp wax shards (both tabletop & stuck to slime!)
@@ -647,6 +672,10 @@
 
   // Multi-touch pointers: id -> { x, y, prevX, prevY, grabbed: Map<blob, {ox, oy}> }
   const pointers = new Map();
+  try {
+    const ids = JSON.parse(localStorage.getItem('squishy.favorites') || '[]');
+    if (Array.isArray(ids)) state.favorites = new Set(ids);
+  } catch (_) { /* Storage may be disabled inside an embedded browser. */ }
 
   function currentToy() { return TOYS[state.toyIdx]; }
   function showToast(msg) { state.toastText = msg; state.toastTimer = 1.6; }
@@ -657,6 +686,11 @@
 
   // ---------- Initialize / Reset Current Toy ----------
   function loadToy(idx) {
+    dirty = true;
+    state.toastTimer = 0;
+    state.squeeze = 0;
+    state.crackCooldown = 0;
+    state.slimeSfxCooldown = 0;
     state.toyIdx = (idx + TOYS.length) % TOYS.length;
     const toy = currentToy();
     const waxHp = WAX_LEVELS[state.waxIdx].hp;
@@ -725,7 +759,7 @@
         verts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
       }
       const ang = rand(0, Math.PI * 2);
-      const spd = sticksToSlime ? rand(8, 30) : rand(45, 165);
+      const spd = sticksToSlime ? rand(8, 30) : rand(140, 530);
       flakes.push({
         x: blob.x + rand(-14, 14),
         y: blob.y + rand(-14, 14),
@@ -735,8 +769,8 @@
         vrot: rand(-7, 7),
         verts,
         r: clamp(blob.sr + rand(-12, 8), 210, 255),
-        g: clamp(blob.sg + rand(-12, 8), 205, 255),
-        b: clamp(blob.sb + rand(-12, 8), 205, 255),
+        g: clamp(blob.sg + rand(-12, 8), 60, 255),
+        b: clamp(blob.sb + rand(-12, 8), 10, 255),
         host: sticksToSlime ? blob : null,
         ox: rand(-16, 16),
         oy: rand(-16, 16),
@@ -752,8 +786,7 @@
     const sx = clamp(x + Math.cos(ang) * d, PLAY_X + 18, PLAY_X + PLAY_W - 18);
     const sy = clamp(y + Math.sin(ang) * d, PLAY_Y + 18, PLAY_Y + PLAY_H - 18);
     splatters.push({
-      x: sx,
-      y: sy,
+      x, y, fromX:x, fromY:y, toX:sx, toY:sy, flight:0,
       rx: rand(5, 14),
       ry: rand(4, 10),
       rot: rand(0, Math.PI),
@@ -808,19 +841,19 @@
     const rect = canvas.getBoundingClientRect();
     return {
       x: ((clientX - rect.left) / rect.width) * W,
-      y: ((clientY - rect.top) / rect.height) * H,
+      y: ((clientY - rect.top) / rect.height) * (H+2*marginY) - marginY,
     };
   }
 
   function handleModalTap(px, py) {
     if (state.modal === 'gallery') {
-      // 2x3 grid of toys inside modal card (x: 34..416, y: 150..620)
+      // 2x4 grid of toys inside modal card (x: 34..416, y: 150..620)
       for (let i = 0; i < TOYS.length; i++) {
         const col = i % 2;
         const row = Math.floor(i / 2);
         const rx = 50 + col * 182;
-        const ry = 224 + row * 124;
-        if (hitRect(px, py, { x: rx, y: ry, w: 168, h: 108 })) {
+        const ry = 210 + row * 99;
+        if (hitRect(px, py, { x: rx, y: ry, w: 168, h: 90 })) {
           loadToy(i);
           state.modal = null;
           sfx.play('silicone_release', 0.65, 1.15);
@@ -870,24 +903,25 @@
     return false;
   }
 
-  function crackBlobsNear(x, y, vx, vy, radius = 44) {
+  function crackBlobsNear(x, y, vx, vy, radius = 44, pressure = 1) {
     const waxCfg = WAX_LEVELS[state.waxIdx];
     let crackedCount = 0;
     for (const b of blobs) {
       const d = dist(x, y, b.x, b.y);
       if (d < radius + b.r * 0.65 && b.shell > 0) {
-        const dmg = (1 - d / (radius + b.r)) * (0.9 + Math.hypot(vx, vy) * 0.045);
+        const dmg = (1 - d / (radius + b.r)) * (1.12 + Math.hypot(vx, vy) * 0.012) * pressure;
         b.shell = Math.max(0, b.shell - dmg);
         if (b.shell <= 0.05 && !b.cracked) {
           b.shell = 0;
           b.cracked = true;
+          b.brokenAt = state.time;
           crackedCount++;
           // Gentle outward pop impulse
           const ang = Math.atan2(b.y - y, b.x - x);
           b.vx += Math.cos(ang) * 95 + vx * 0.35;
           b.vy += Math.sin(ang) * 95 + vy * 0.35;
           spawnWaxFlakes(b, waxCfg.flakes, vx, vy);
-          if (Math.random() < 0.38) {
+          if (currentToy().id === 'honey_orange' || Math.random() < 0.38) {
             spawnSplatter(b.x, b.y, b.cr, b.cg, b.cb);
           }
         }
@@ -896,12 +930,14 @@
     if (crackedCount > 0 && state.crackCooldown <= 0) {
       state.crackCooldown = 0.075;
       sfx.playCrack(crackedCount >= 2);
+      if (currentToy().id === 'honey_orange') sfx.play('foam_squish',0.39,rand(1.04,1.34));
       haptic(crackedCount >= 2 ? 16 : 9);
     }
     return crackedCount;
   }
 
   function handlePointerDown(e) {
+    dirty = true;
     e.preventDefault();
     const pt = toLogical(e.clientX, e.clientY);
 
@@ -965,6 +1001,8 @@
             sfx.play('silicone_release', 0.65, 1.3);
             showToast('已加入我的喜欢 ♥');
           }
+          try { localStorage.setItem('squishy.favorites', JSON.stringify([...state.favorites])); }
+          catch (_) { /* Keep favorites in memory for this session. */ }
         }
         haptic(6);
         return;
@@ -997,7 +1035,9 @@
       return;
     }
 
+    if (pt.y < PLAY_Y || pt.y > PLAY_Y+PLAY_H) return;
     // Playfield interaction: crack wax & grab slime!
+    canvas.setPointerCapture?.(e.pointerId);
     const grabbed = new Map();
     const cracked = crackBlobsNear(pt.x, pt.y, 0, 0, 48);
     for (const b of blobs) {
@@ -1053,13 +1093,18 @@
     state.bagEnergy = Math.min(1, state.bagEnergy + step * 0.025);
 
     // Swipe-to-chain-crack!
-    const cracked = crackBlobsNear(pt.x, pt.y, dx * 6, dy * 6, 46);
+    let cracked = 0;
+    const steps = Math.min(64,Math.ceil(step / 16));
+    for (let j = 1; j <= steps; j++) {
+      cracked += crackBlobsNear(p.prevX + dx*j/steps, p.prevY + dy*j/steps,
+        dx*6/steps, dy*6/steps, 40, Math.min(1, step/steps/9));
+    }
 
     // Pick up newly cracked or brushed-over slime blobs
     for (const b of blobs) {
       if (!b.cracked) continue;
       const d = dist(pt.x, pt.y, b.x, b.y);
-      if (d < 54 && !p.grabbed.has(b) && p.grabbed.size < 10) {
+      if (d < 46 && !p.grabbed.has(b) && p.grabbed.size < 5) {
         p.grabbed.set(b, { ox: (b.x - pt.x) * 0.65, oy: (b.y - pt.y) * 0.65, weight: 0.75 });
       }
     }
@@ -1094,6 +1139,7 @@
   canvas.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
   window.addEventListener('pointercancel', handlePointerUp);
+  window.addEventListener('blur', () => pointers.clear());
 
   // ---------- Fluid Slime & Strand Physics Step ----------
   function stepPhysics(dt) {
@@ -1105,10 +1151,18 @@
 
     // 1. Pointer pulling forces (single-finger knead & two-finger stretch!)
     for (const p of pointers.values()) {
+      if (crackBlobsNear(p.x, p.y, 0, 0, 40, dt * 3.5)) {
+        for (const b of blobs) {
+          const d = dist(p.x,p.y,b.x,b.y);
+          if (b.cracked && d < 55 && !p.grabbed.has(b))
+            p.grabbed.set(b,{ox:b.x-p.x,oy:b.y-p.y,weight:1-d/65});
+        }
+      }
       for (const [b, g] of p.grabbed.entries()) {
         const tx = clamp(p.x + g.ox, PLAY_X + 26, PLAY_X + PLAY_W - 26);
         const ty = clamp(p.y + g.oy, PLAY_Y + 26, PLAY_Y + PLAY_H - 26);
-        const pull = 16.0 * g.weight;
+        const fresh = state.time-b.brokenAt < 0.22;
+        const pull = (fresh ? 4 : 20) * g.weight;
         b.vx += (tx - b.x) * pull * dt * 6;
         b.vy += (ty - b.y) * pull * dt * 6;
         // Slowly relax offset so blob follows finger smoothly
@@ -1132,6 +1186,9 @@
         a.vy += (a.restY - a.y) * 38 * dt;
       } else {
         // Gentle centering gravity so slime stays lovingly on the studio table
+        const anchor = Math.max(0, 1 - state.crackedRatio * 1.4) * 32;
+        a.vx += (a.restX-a.x)*anchor*dt;
+        a.vy += (a.restY-a.y)*anchor*dt;
         a.vx += (PLAY_CX - a.x) * 0.45 * dt;
         a.vy += (PLAY_CY - a.y) * 0.45 * dt;
       }
@@ -1147,12 +1204,12 @@
         const d = Math.sqrt(d2);
         const nx = dx / d;
         const ny = dy / d;
-        const minD = (a.r + b.r) * 0.92;
+        const minD = (a.r + b.r) * 0.78;
 
         if (a.cracked && b.cracked) {
           if (d < minD) {
             // Soft volumetric repulsion keeps kneaded slime plump & lush!
-            const push = (minD - d) * 24.0 * dt;
+            const push = (minD - d) * 52 * dt;
             a.vx -= nx * push;
             a.vy -= ny * push;
             b.vx += nx * push;
@@ -1161,7 +1218,7 @@
             // Live two-tone marble color mixing when kneading/shearing!
             const relV = Math.hypot(b.vx - a.vx, b.vy - a.vy);
             if (relV > 18) {
-              const mix = clamp(relV * dt * 0.0016, 0, 0.06);
+              const mix = clamp(relV * dt * 0.00028, 0, 0.06);
               const rA = a.cr, gA = a.cg, bA = a.cb;
               a.cr = lerp(rA, b.cr, mix);
               a.cg = lerp(gA, b.cg, mix);
@@ -1180,7 +1237,7 @@
           }
 
           // Stretched elastic slime strands (泥丝)!
-          if (d > 52 && d < maxRange && strands.length < 34) {
+          if (d > 64 && d < maxRange && strands.length < 22 && !strands.some(s => s.a === a || s.b === a)) {
             const el = (d - 52) * 0.55 * dt;
             a.vx += nx * el;
             a.vy += ny * el;
@@ -1202,7 +1259,7 @@
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      const pad = 32;
+      const pad = Math.max(32,b.r*1.15);
       if (b.x < PLAY_X + pad) { b.x = PLAY_X + pad; b.vx *= -0.35; }
       if (b.x > PLAY_X + PLAY_W - pad) { b.x = PLAY_X + PLAY_W - pad; b.vx *= -0.35; }
       if (b.y < PLAY_Y + pad) { b.y = PLAY_Y + pad; b.vy *= -0.35; }
@@ -1229,7 +1286,11 @@
 
     // 5. Update tabletop gel splatters & curled slime tips
     for (const s of splatters) {
-      s.scale = lerp(s.scale, 1, Math.min(1, dt * 12));
+      s.flight = Math.min(1,s.flight + dt * 4.8);
+      const t = s.flight;
+      s.x = lerp(s.fromX,s.toX,t);
+      s.y = lerp(s.fromY,s.toY,t)-104*t*(1-t);
+      s.scale = t + 0.64*Math.sin(t*Math.PI);
     }
     for (let i = tips.length - 1; i >= 0; i--) {
       const t = tips[i];
@@ -1251,10 +1312,6 @@
     colR.fill(0);
     colG.fill(0);
     colB.fill(0);
-    shField.fill(0);
-    shR.fill(0);
-    shG.fill(0);
-    shB.fill(0);
 
     const sxScale = (MW - 1) / PLAY_W;
     const syScale = (MH - 1) / PLAY_H;
@@ -1262,15 +1319,17 @@
     // 1. Splat all slime blobs into the Metaball density & color fields
     for (let bi = 0; bi < blobs.length; bi++) {
       const b = blobs[bi];
+      if (!b.cracked) continue;
       const gx = (b.x - PLAY_X) * sxScale;
       const gy = (b.y - PLAY_Y) * syScale;
-      const gr = b.r * 1.48 * sxScale;
+      const age = state.time - b.brokenAt;
+      const swell = b.cracked && age < 0.38 ? Math.sin(age*8.2)*0.22 : 0;
+      const gr = b.r * (1.78 + swell) * sxScale;
       const gr2 = gr * gr;
       const minX = Math.max(1, Math.floor(gx - gr));
       const maxX = Math.min(MW - 2, Math.ceil(gx + gr));
       const minY = Math.max(1, Math.floor(gy - gr));
       const maxY = Math.min(MH - 2, Math.ceil(gy + gr));
-      const shRatio = clamp(b.shell / b.maxShell, 0, 1);
 
       for (let y = minY; y <= maxY; y++) {
         const dy = y - gy;
@@ -1287,19 +1346,13 @@
           colR[idx] += w * b.cr;
           colG[idx] += w * b.cg;
           colB[idx] += w * b.cb;
-          if (shRatio > 0.01) {
-            const sw = w * shRatio;
-            shField[idx] += sw;
-            shR[idx] += sw * b.sr;
-            shG[idx] += sw * b.sg;
-            shB[idx] += sw * b.sb;
-          }
+
         }
       }
     }
 
     // 2. Shade every pixel: grounded tabletop drop-shadow + 3D glossy gel + crisp wax crust!
-    const TH = 0.44;
+    const TH = 0.43;
     for (let y = 0; y < MH; y++) {
       const row = y * MW;
       for (let x = 0; x < MW; x++) {
@@ -1309,8 +1362,8 @@
 
         if (f < TH - 0.14) {
           // Soft grounded drop shadow offset top-left -> bottom-right
-          const sx = x - 2;
-          const sy = y - 3;
+          const sx = x - 5;
+          const sy = y - 8;
           if (sx >= 0 && sy >= 0) {
             const sf = field[sy * MW + sx];
             if (sf > TH * 0.72) {
@@ -1333,32 +1386,13 @@
         let ag = colG[i] * invF;
         let ab = colB[i] * invF;
 
-        // Wax shell blending + crisp bright fracture edge!
-        const shFrac = clamp(shField[i] * invF, 0, 1);
-        let isWax = 0;
-        let crackRim = 0;
-        if (shFrac > 0.08) {
-          const invSh = 1.0 / (shField[i] + 1e-5);
-          const wr = shR[i] * invSh;
-          const wg = shG[i] * invSh;
-          const wb = shB[i] * invSh;
-          isWax = clamp((shFrac - 0.18) / 0.45, 0, 1);
-          ar = lerp(ar, wr, isWax);
-          ag = lerp(ag, wg, isWax);
-          ab = lerp(ab, wb, isWax);
-          if (shFrac > 0.14 && shFrac < 0.72) {
-            crackRim = (1.0 - Math.abs(shFrac - 0.42) * 3.0);
-            if (crackRim < 0) crackRim = 0;
-          }
-        }
-
         // 3D surface normal from field gradient (compressed dome height)
         const fL = x > 0 ? field[i - 1] : 0;
         const fR = x < MW - 1 ? field[i + 1] : 0;
         const fU = y > 0 ? field[i - MW] : 0;
         const fD = y < MH - 1 ? field[i + MW] : 0;
-        let nx = (fL - fR) * 3.2;
-        let ny = (fU - fD) * 3.2;
+        let nx = (fL - fR) * 7.2;
+        let ny = (fU - fD) * 7.2;
         let nz = 1.0;
         const invL = 1.0 / Math.sqrt(nx * nx + ny * ny + 1.0);
         nx *= invL;
@@ -1368,21 +1402,21 @@
         // Studio lighting: wrapped diffuse + strong wet gel specular + glassy Fresnel rim
         const ndl = Math.max(0, (nx * L1X + ny * L1Y + nz * L1Z + 0.36) / 1.36);
         const ndh = Math.max(0, nx * H1X + ny * H1Y + nz * H1Z);
-        const gloss = lerp(0.95, 0.42, isWax);
-        const spec = (Math.pow(ndh, 14) * 0.25 + Math.pow(ndh, 52) * 0.85) * gloss * 255;
+        const gloss = 0.82 - 0.46 * (ab/255);
+        const spec = (Math.pow(ndh, 14) * 0.16 + Math.pow(ndh, 88) * 0.98) * gloss * 255;
         const fresnel = (1.0 - nz) * (1.0 - nz);
-        const rim = fresnel * (1.0 - isWax * 0.5) * 62;
+        const rim = fresnel * 62;
 
-        const light = 0.46 + ndl * 0.58;
-        const outR = ar * light + spec + rim + crackRim * 70;
-        const outG = ag * light + spec + rim + crackRim * 70;
-        const outB = ab * light + spec + rim + crackRim * 70;
+        const light = 0.54 + ndl * 0.44;
+        const outR = ar * light + spec + rim;
+        const outG = ag * light + spec + rim;
+        const outB = ab * light + spec + rim;
 
         metaPx[p] = outR > 255 ? 255 : outR < 0 ? 0 : outR;
         metaPx[p + 1] = outG > 255 ? 255 : outG < 0 ? 0 : outG;
         metaPx[p + 2] = outB > 255 ? 255 : outB < 0 ? 0 : outB;
         // Slightly translucent wet slime vs opaque wax
-        const alpha = cov * lerp(0.93, 0.99, isWax);
+        const alpha = cov * 0.97;
         metaPx[p + 3] = alpha * 255;
       }
     }
@@ -1482,20 +1516,287 @@
     }
   }
 
-  function drawIntactToyOverlays() {
-    const toy = currentToy();
+  // Clip each cell against the perpendicular bisectors of its neighbours.
+  // Shared edges keep the peel watertight until a specific piece breaks.
+  function peelCell(b, neighbours = blobs) {
+    let poly = [[20,145],[430,145],[430,600],[20,600]];
+    for (const other of neighbours) {
+      if (other === b) continue;
+      const dx = other.restX-b.restX, dy = other.restY-b.restY;
+      const side = ([x,y]) => (x-b.restX-dx/2)*dx + (y-b.restY-dy/2)*dy;
+      const next = [];
+      poly.forEach((p,i) => {
+        const q = poly[(i+1)%poly.length], u = side(p), v = side(q);
+        if (u <= 0) next.push(p);
+        if ((u <= 0) !== (v <= 0)) {
+          const t = u/(u-v);
+          next.push([lerp(p[0],q[0],t),lerp(p[1],q[1],t)]);
+        }
+      });
+      poly = next;
+    }
+    const path = new Path2D();
+    poly.forEach(([x,y],i) => {
+      const [u,v] = poly[(i+1)%poly.length];
+      path.lineTo(x,y);
+      // Direction-independent offsets keep neighbouring fracture edges matched.
+      const parts = Math.ceil(Math.hypot(u-x,v-y)/12);
+      for (let j=1; j<parts; j++) {
+        const px=lerp(x,u,j/parts), py=lerp(y,v,j/parts);
+        path.lineTo(px+2.8*Math.sin(py*1.3+px),py+2.8*Math.cos(px*1.2+py));
+      }
+    });
+    path.closePath();
+    return path;
+  }
+
+  function makePeel() {
+    const surface = document.createElement('canvas');
+    surface.width = 900;
+    surface.height = 1100;
+    const c = surface.getContext('2d');
+    c.scale(2,2);
+    c.translate(CX,PLAY_CY);
+    const oval = (x,y,w,h,color,angle=0) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.ellipse(x,y,w,h,angle,0,Math.PI*2);
+      c.fill();
+    };
+    function radial(x,y,r,stops) {
+      const g = c.createRadialGradient(x,y,0,x,y,r);
+      stops.forEach(([t,color]) => g.addColorStop(t,color));
+      return g;
+    }
+    c.save();
+    c.scale(1,0.94);
+    oval(0,0,152,152,radial(-48,-64,232,[
+      [0,'#ffce55'],[0.38,'#ff9d0c'],[0.72,'#ff6404'],[0.93,'#d84402'],[1,'#ad3300']]));
+    c.clip();
+    oval(0,0,153,153,radial(0,0,153,[[0,'#ff9a0000'],[0.8,'#ff9a0000'],[0.96,'#ffaf273d'],[1,'#ffdf8788']]));
+    // Dimpled rind, fixed seed. Pores narrow towards the silhouette.
+    let seed = 731;
+    const rng = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let i=0; i<15800; i++) {
+      const a = rng()*Math.PI*2, r = Math.sqrt(rng())*152;
+      const x = Math.cos(a)*r, y = Math.sin(a)*r;
+      const w = (0.25+rng()**3*1.22), h = w*Math.sqrt(1-r*r/23104);
+      oval(x,y,w,h,'rgba(161,53,0,'+(0.04+rng()*0.19)+')',a+1.57);
+      oval(x+0.35,y+0.67,w*0.68,h*0.54,'#fffdad55',a+1.57);
+    }
+    c.translate(-66,-81);
+    c.rotate(-0.63);
+    c.scale(1,0.54);
+    oval(0,0,74,74,radial(0,0,74,[[0,'#ffffedbb'],[0.48,'#ffe79055'],[1,'#fff6c000']]));
+    oval(-4,-5,29,9,'#fffbe8a8');
+    oval(31,-2,4,6,'#ffffffad');
+    c.restore();
+    oval(7,-92,46,32,radial(7,-92,36,[[0,'#772600b3'],[1,'#b5390000']]));
+    c.translate(6,-97);
+    c.shadowColor = '#75360088';
+    c.shadowBlur = 15;
+    c.shadowOffsetY = 15;
+    const leaf = new Path2D('M0 0 Q14 -74 110 -65 C75 -32 71 10 0 0Z');
+    const green = c.createLinearGradient(28,-58,57,-9);
+    ['#cddf59','#70a333','#34752b','#174722'].forEach((color,i)=>green.addColorStop(i/3,color));
+    c.fillStyle = green;
+    c.fill(leaf);
+    c.shadowColor = 'transparent';
+    c.save();
+    c.clip(leaf);
+    c.lineWidth = 0.9;
+    c.strokeStyle = '#dcf98866';
+    for (let i=1; i<10; i++) {
+      const x=i*10, y=-x*0.59;
+      c.beginPath(); c.moveTo(x+12,y-32); c.quadraticCurveTo(x+4,y-6,x,y);
+      c.quadraticCurveTo(x+7,y+4,x+32,y+4); c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = '#c3de65';
+    c.lineWidth = 2;
+    c.stroke(new Path2D('M0 0 Q50 -38 105 -63'));
+    c.strokeStyle = '#54652b';
+    c.lineCap = 'round';
+    c.lineWidth = 10;
+    c.stroke(new Path2D('M0 0 Q-2 -15 -14 -23'));
+    oval(-14,-23,5,3,'#bca56a',-0.6);
+    return surface;
+  }
+
+  let peel;
+  // Small pockets of juice travel with the local mass of the filling.
+  function drawPulp() {
+    for (const b of blobs) {
+      if (!b.cracked) continue;
+      for (let i=0; i<4; i++) {
+        const a = b.id*3.73 + i*2.4;
+        const r = (3 + (b.id+i*5)%7) * (currentToy().id === 'milk_bars' ? 0.6 : 1);
+        const x = b.x + Math.cos(a)*16, y = b.y + Math.sin(a)*16;
+        const shine = ctx.createRadialGradient(x-r*0.32,y-r*0.4,0,x,y,r);
+        shine.addColorStop(0, '#ffffffdf');
+        shine.addColorStop(0.24, '#fff7b646');
+        shine.addColorStop(0.68,'#fffaa50a');
+        shine.addColorStop(0.88,'#a22a0036');
+        shine.addColorStop(1,'#fff5a280');
+        ctx.fillStyle = shine;
+        ctx.beginPath();
+        ctx.arc(x,y,r,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawPeel() {
+    if (currentToy().id !== 'honey_orange' || state.crackedRatio === 1) return;
+    peel ||= makePeel();
+    ctx.save();
+    const remaining = new Path2D();
+    for (const b of blobs) {
+      b.cell ||= peelCell(b);
+      if (!b.cracked) remaining.addPath(b.cell);
+    }
+    ctx.clip(remaining);
+    ctx.drawImage(peel,0,0,450,550);
+    ctx.beginPath();
+    ctx.ellipse(CX,PLAY_CY,152,143,0,0,Math.PI*2);
+    ctx.clip();
+    for (const b of blobs) {
+      if (!b.cracked && b.shell === b.maxShell) continue;
+      ctx.lineWidth = b.cracked ? 7 : 1.6;
+      ctx.strokeStyle = b.cracked ? '#fff0b3' : '#ac47038c';
+      ctx.stroke(b.cell);
+      ctx.strokeStyle = '#8e38018a';
+      ctx.lineWidth = 1.4;
+      ctx.stroke(b.cell);
+    }
+    ctx.restore();
+  }
+
+  function drawDish() {
+    const c = woodCtx;
+    c.save();
+    c.fillStyle = '#fff0d865';
+    c.fillRect(0,0,W,H);
+    c.translate(CX,PLAY_CY);
+    c.shadowColor = '#71390155';
+    c.shadowBlur = 18;
+    c.shadowOffsetY = 13;
+    const glaze = c.createRadialGradient(0,0,0,0,0,201);
+    [[0,'#fff9ed'],[0.77,'#fffaf2'],[0.87,'#eee3d4'],[0.92,'#faf4e9'],
+     [0.97,'#fffcf5'],[0.98,'#69978b'],[0.987,'#397968'],[0.99,'#fffef5'],[1,'#e0d5c9']]
+      .forEach(([t,col])=>glaze.addColorStop(t,col));
+    c.fillStyle = glaze;
+    c.beginPath(); c.arc(0,0,201,0,Math.PI*2); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = '#56867899';
+    c.lineWidth = 1.4;
+    c.setLineDash([2,6]);
+    c.beginPath(); c.arc(0,0,189,0,Math.PI*2); c.stroke();
+    c.restore();
+  }
+  drawDish();
+
+  function drawMold(id, group, x, y, intact) {
+    if (intact <= 0.74) return;
+    ctx.save();
+    ctx.globalAlpha = clamp((intact-0.74)/0.24,0,1);
+    ctx.translate(x,y);
+    const milk = id === 'milk_bars', cube = id === 'matcha_cubes';
+    const orb = id === 'starry_orb', paw = id === 'peach_paw';
+    const pudding = id === 'caramel_trio';
+    const w = milk ? 44 : cube ? 50 : orb ? 106 : paw ? (group ? 38 : 71) : pudding ? 49 : 42;
+    const h = milk ? 149 : paw ? (group ? 37 : 65) : pudding ? 44 : w;
+    const cream = cube && (group===1 || group===2);
+    const colors = milk ? ['#ffe8de','#fffdf5','#fff7e7','#d4a787'] :
+      cube ? cream ? ['#fffefa','#fff8da','#f4dca5','#c79557'] : ['#ecfab4','#c7e586','#92be55','#618039'] :
+      orb ? ['#ffe4fc','#d3b4ff','#8b72ef','#413483'] :
+      paw ? ['#fffdfb','#ffedf0','#ffc9d5','#db8797'] :
+      pudding ? ['#fffad2','#ffe099','#ffbc52','#bd6821'] :
+      ['#ffffff','#edfaff','#c6e8ff','#7ca5c4'];
+    const glaze = milk || cube ? ctx.createLinearGradient(-w,0,w,0) :
+      ctx.createRadialGradient(-w*0.33,-h*0.43,1,0,0,w);
+    colors.forEach((color,i)=>glaze.addColorStop([0,0.18,0.76,1][i],color));
+    ctx.shadowColor = '#75360544';
+    ctx.shadowOffsetY = state.modal ? 1 : 7;
+    ctx.shadowBlur = state.modal ? 2 : 10;
+    ctx.fillStyle = glaze;
+    if (milk || cube) drawRoundRect(ctx,-w,-h,2*w,2*h,milk ? 39 : 19);
+    else {
+      ctx.beginPath();
+      ctx.ellipse(0,0,w,h,0,0,Math.PI*2);
+    }
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.clip();
+    if (milk || pudding) {
+      const topping = ctx.createLinearGradient(-w,0,w,0);
+      const shades = milk ? ['#f887a6','#ffb9ca','#fa709d','#c13465'] :
+        ['#9c4011','#f38a30','#bf4b0d','#752804'];
+      shades.forEach((color,i)=>topping.addColorStop([0,0.22,0.73,1][i],color));
+      ctx.fillStyle = topping;
+      ctx.fill(new Path2D(milk ?
+        'M-48 23 Q-31 13 -21 29 T4 28 T25 34 T48 22 V155 H-48Z' :
+        'M-50 -12 Q-39 0 -27 -7 T-10 5 T6 2 Q6 -9 21 -8 T50 -18 V-50 H-50Z'));
+    }
+    for (let i=0;i<(orb?140:75);i++) {
+      const xx = Math.sin(i*453.2)*w, yy = Math.sin(i*16.38+3)*h;
+      ctx.fillStyle = orb ? '#fffaffb5' : milk && yy>36 ? '#b729535c' : '#ffffff68';
+      ctx.beginPath();
+      ctx.arc(xx,yy,orb || milk && yy>36 ? i%3*0.8+0.6 : 0.92,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffffad';
+    ctx.beginPath();
+    ctx.ellipse(-w*0.46,-h*0.57,w*0.23,h*0.084,-0.61,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function thumbnail(toy,x,y) {
+    ctx.save();
+    ctx.translate(x,y);
+    const k = toy.id === 'honey_orange' || toy.id === 'milk_bars' ? 0.18 :
+      ['peach_paw','starry_orb','matcha_cubes'].includes(toy.id) ? 0.25 : 0.19;
+    ctx.scale(k*0.9,k*0.9);
+    ctx.translate(-CX,-PLAY_CY);
+    if (toy.id === 'honey_orange') {
+      peel ||= makePeel();
+      ctx.drawImage(peel,0,0,450,550);
+    } else {
+      drawIntactToyOverlays(toy,toy.buildBlobs());
+    }
+    ctx.restore();
+  }
+
+  function drawIntactToyOverlays(toy = currentToy(), pieces = blobs) {
     if (!toy.drawIntactOverlay) return;
     // Compute centroid & intact ratio per group
     const groups = new Map();
-    for (const b of blobs) {
+    for (const b of pieces) {
       let g = groups.get(b.group);
       if (!g) { g = { x: 0, y: 0, n: 0, sh: 0 }; groups.set(b.group, g); }
       g.x += b.x;
       g.y += b.y;
       g.n++;
-      g.sh += b.shell / b.maxShell;
+      g.sh += b.maxShell ? b.shell/b.maxShell : 1;
     }
     for (const [gIdx, g] of groups.entries()) {
+      const broken = pieces.filter(b=>b.group === gIdx && b.cracked);
+      if (broken.length && broken.length < g.n) {
+        // Keep the untouched parts registered to the mold as the filling moves.
+        const group = pieces.filter(b=>b.group === gIdx);
+        const mask = new Path2D();
+        for (const b of group) {
+          if (b.cracked) continue;
+          b.cell ||= peelCell(b,group);
+          mask.addPath(b.cell);
+        }
+        ctx.save();
+        ctx.clip(mask);
+        drawMold(toy.id,gIdx,group.reduce((sum,b)=>sum+b.restX,0)/g.n,
+          group.reduce((sum,b)=>sum+b.restY,0)/g.n,1);
+        ctx.restore();
+      } else if (!broken.length) drawMold(toy.id,gIdx,g.x/g.n,g.y/g.n,1);
       toy.drawIntactOverlay(gIdx, g.x / g.n, g.y / g.n, g.sh / g.n);
     }
   }
@@ -1613,7 +1914,20 @@
   }
 
   function drawTouchIndicators() {
-    if (pointers.size < 2) return;
+    if (pointers.size === 1) {
+      const p = pointers.values().next().value;
+      const target = blobs.find(b=>!b.cracked && dist(p.x,p.y,b.x,b.y)<b.r+12);
+      if (target) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,23,-Math.PI/2,Math.PI*(1.5-2*target.shell/target.maxShell));
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffffdd';
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
     const colors = ['#4fd8e8', '#f06858'];
     let idx = 0;
     for (const p of pointers.values()) {
@@ -1632,6 +1946,29 @@
   }
 
   // ---------- Authentic Douyin-Style Clean HUD ----------
+  const icons = Object.fromEntries(Object.entries({
+    gallery:'M-9 -9h7v7h-7z M2 -9h7v7h-7z M-9 2h7v7h-7z M2 2h7v7h-7z',
+    shop:'M-9 5L3 -7L7 -3L-5 9H-9Z M-2 -2L2 2 M-7 -9v6 M-10 -6h6 M7 3v6 M4 6h6',
+    bag:'M-8 -8h16v16h-16z M-8 -4h16 M-3 0Q0 7 3 0',
+    wax:'M0 -9L10 -4 0 1 -10 -4Z M-9 1L0 6 9 1 M-9 5L0 10 9 5',
+    tex:'M-2 -9Q-2 0 7 0Q-2 0 -2 9Q-2 0 -10 0Q-2 0 -2 -9Z M7 -9V-4 M4.5 -6.5H9.5',
+    fill:'M-10 -1H10Q8 8 0 8Q-8 8 -10 -1Z M1 -1L8 -9 M-4 9h8',
+    vibe:'M-5 -9H5V9H-5Z M-1 6h2 M-9 -5Q-12 0 -9 5 M9 -5Q12 0 9 5',
+    fav:'M0 9C-18 -3 -7 -14 0 -6C7 -14 18 -3 0 9Z',
+    on:'M-10 -3H-6L0 -9V9L-6 3H-10Z M4 -4Q8 0 4 4 M7 -7Q14 0 7 7',
+    off:'M-10 -3H-6L0 -9V9L-6 3H-10Z M4 -3L10 3 M4 3L10 -3'
+  }).map(([k,d])=>[k,new Path2D(d)]));
+  function icon(key,x,y,filled=false) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.strokeStyle = ctx.fillStyle;
+    if (filled) ctx.fill(icons[key]);
+    ctx.stroke(icons[key]);
+    ctx.restore();
+  }
+
   function drawHUD() {
     const toy = currentToy();
     ctx.save();
@@ -1649,7 +1986,7 @@
     ctx.font = '700 13px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('📖', UI.galleryBtn.x + 27, UI.galleryBtn.y + 20);
+    icon('gallery',51,46);
     ctx.font = '700 11px "PingFang SC", sans-serif';
     ctx.fillText('图鉴', UI.galleryBtn.x + 27, UI.galleryBtn.y + 38);
 
@@ -1664,7 +2001,7 @@
     ctx.shadowColor = 'transparent';
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 14px "PingFang SC", sans-serif';
-    ctx.fillText('✨', UI.workshopBtn.x + 27, UI.workshopBtn.y + 20);
+    icon('shop',399,46);
     ctx.font = '700 11px "PingFang SC", sans-serif';
     ctx.fillText('工坊', UI.workshopBtn.x + 27, UI.workshopBtn.y + 38);
 
@@ -1684,12 +2021,18 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = '#332418';
     ctx.font = '900 28px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText(toy.name, CX, 74);
+    ctx.fillText(toy.name, CX, 78);
+    for (let i=0; i<TOYS.length; i++) {
+      const selected = i===state.toyIdx;
+      ctx.fillStyle = selected ? '#246554' : '#66432045';
+      drawRoundRect(ctx,CX+(i-3)*16-(selected?7:2.5),110,selected?14:5,5,2.5);
+      ctx.fill();
+    }
 
     // 4. Contextual Stage Whisper Prompt below the toy
-    const prompt = state.crackedRatio < 0.15
+    const prompt = state.crackedRatio === 0
       ? toy.promptIntact
-      : state.kneadAmount < 1.2
+      : state.crackedRatio < 0.6 && state.kneadAmount < 1.2
         ? toy.promptCrack
         : toy.promptMix;
     ctx.fillStyle = 'rgba(72, 48, 28, 0.84)';
@@ -1697,14 +2040,6 @@
     ctx.fillText(prompt, CX, 616);
 
     // 5. Bottom 6-Button Toolbar
-    const toolIcons = {
-      bag: '🛍️',
-      wax: '◈',
-      tex: '✦',
-      fill: '🥣',
-      vibe: '📳',
-      fav: state.favorites.has(toy.id) ? '❤️' : '♡',
-    };
     const toolLabels = {
       bag: '装袋',
       wax: WAX_LEVELS[state.waxIdx].label,
@@ -1737,7 +2072,7 @@
 
       ctx.fillStyle = tb.id === 'tex' ? '#d95340' : act ? '#1f5c4d' : '#4a3524';
       ctx.font = '700 18px sans-serif';
-      ctx.fillText(toolIcons[tb.id], tb.x + tb.w / 2, tb.y + 23);
+      icon(tb.id, tb.x+tb.w/2, tb.y+21, tb.id==='fav' && state.favorites.has(toy.id));
       ctx.font = '700 12px "PingFang SC", sans-serif';
       ctx.fillText(toolLabels[tb.id], tb.x + tb.w / 2, tb.y + 45);
     }
@@ -1755,8 +2090,8 @@
       ctx.font = '700 15.5px "PingFang SC", sans-serif';
       ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1);
     };
-    drawNavBtn(UI.prevBtn, '< 上一个', false);
-    drawNavBtn(UI.resetBtn, '↻ 重捏', false);
+    drawNavBtn(UI.prevBtn, '‹ 上一个', false);
+    drawNavBtn(UI.resetBtn, '重新捏', false);
     drawNavBtn(UI.nextBtn, '下一个 →', true);
 
     // Sound toggle circle
@@ -1766,7 +2101,7 @@
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '18px sans-serif';
-    ctx.fillText(sfx.muted ? '🔇' : '🔊', UI.soundBtn.x + 21, UI.soundBtn.y + 22);
+    icon(sfx.muted?'off':'on',409,748);
 
     // Toast feedback pill
     if (state.toastTimer > 0) {
@@ -1786,7 +2121,7 @@
     if (!state.modal) return;
     ctx.save();
     ctx.fillStyle = 'rgba(32, 22, 14, 0.52)';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, -marginY, W, H+2*marginY);
 
     if (state.modal === 'gallery') {
       drawRoundRect(ctx, 32, 152, W - 64, 476, 26);
@@ -1802,27 +2137,19 @@
         const col = i % 2;
         const row = Math.floor(i / 2);
         const rx = 50 + col * 182;
-        const ry = 224 + row * 124;
+        const ry = 210 + row * 99;
         const active = i === state.toyIdx;
-        drawRoundRect(ctx, rx, ry, 168, 108, 18);
+        drawRoundRect(ctx, rx, ry, 168, 90, 18);
         ctx.fillStyle = active ? '#ffffff' : '#f2e8d8';
         ctx.fill();
         ctx.lineWidth = active ? 2.2 : 1;
         ctx.strokeStyle = active ? '#1f5c4d' : 'rgba(120, 92, 62, 0.2)';
         ctx.stroke();
 
-        // Color swatch dot
-        ctx.fillStyle = t.previewColor;
-        ctx.beginPath();
-        ctx.arc(rx + 84, ry + 42, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-
+        thumbnail(t,rx+84,ry+32);
         ctx.fillStyle = '#332418';
         ctx.font = '700 14px "PingFang SC", sans-serif';
-        ctx.fillText(`${t.num} ${t.name}`, rx + 84, ry + 84);
+        ctx.fillText(`${t.num} ${t.name}`, rx + 84, ry + 71);
         if (state.favorites.has(t.id)) {
           ctx.fillText('❤️', rx + 148, ry + 22);
         }
@@ -1885,18 +2212,61 @@
   function loop(now) {
     const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
+    if (!dirty && !pointers.size && !state.bagMode && !state.crackedRatio &&
+        state.toastTimer <= 0 && state.squeeze < 0.001 && !blobs.some(b=>Math.abs(b.vx)+Math.abs(b.vy)>0.05)) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    dirty = false;
     state.time += dt;
 
     stepPhysics(dt);
-    renderMetaballs();
+    const showFluid = state.crackedRatio > 0;
+    if (showFluid) renderMetaballs();
 
     // 1. Warm light-oak wood desk
+    if (marginY > 0) {
+      ctx.drawImage(woodCanvas,0,0,W,60,0,-marginY,W,marginY+1);
+      ctx.drawImage(woodCanvas,0,H-60,W,60,0,H-1,W,marginY+1);
+    }
     ctx.drawImage(woodCanvas, 0, 0);
 
     // 2. Tabletop gel splatters & fallen wax shards
+    if (currentToy().id === 'honey_orange') {
+      ctx.save();
+      ctx.translate(CX+6,PLAY_CY+18);
+      ctx.scale(1,0.92);
+      const shade = ctx.createRadialGradient(0,0,85,0,0,171);
+      shade.addColorStop(0,'#74320088');
+      shade.addColorStop(1,'#81390000');
+      ctx.globalAlpha = 1-state.crackedRatio;
+      ctx.fillStyle = shade;
+      ctx.fillRect(-172,-172,344,344);
+      ctx.restore();
+    }
+    ctx.save();
+    if (currentToy().id === 'honey_orange' && state.crackedRatio < 0.8) {
+      ctx.globalAlpha = clamp((0.8-state.crackedRatio)*3,0,1);
+      const core = ctx.createRadialGradient(CX-36,PLAY_CY-54,10,CX,PLAY_CY,148);
+      core.addColorStop(0,'#fff2a4');
+      core.addColorStop(0.66,'#ffaf21');
+      core.addColorStop(0.95,'#fa7205');
+      core.addColorStop(1,'#ffdf81');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.ellipse(CX,PLAY_CY,148,139,0,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
     drawTabletopSplatters();
     drawWaxFlakes(false);
 
+    ctx.save();
+    const pressing = [...pointers.values()].some(p=>p.grabbed.size || blobs.some(b=>dist(p.x,p.y,b.x,b.y)<b.r+8));
+    state.squeeze = lerp(state.squeeze || 0, pressing ? 1 : 0, 1-Math.exp(-dt*16));
+    ctx.translate(CX,PLAY_CY);
+    ctx.scale(1+state.squeeze*0.033,1-state.squeeze*0.045);
+    ctx.translate(-CX,-PLAY_CY);
     // 3. Elastic glossy slime strands behind/between blobs
     drawElasticStrands();
 
@@ -1904,13 +2274,16 @@
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(metaCanvas, PLAY_X, PLAY_Y, PLAY_W, PLAY_H);
+    if (showFluid) ctx.drawImage(metaCanvas, PLAY_X, PLAY_Y, PLAY_W, PLAY_H);
     ctx.restore();
 
     // 5. Intact embossed details, mix-in toppings, and slime-stuck wax shards
+    if (currentToy().id === 'honey_orange' || currentToy().id === 'milk_bars') drawPulp();
+    drawPeel();
     drawIntactToyOverlays();
     drawToppings();
     drawWaxFlakes(true);
+    ctx.restore();
 
     // 6. Optional transparent PVC zip-bag & dual-touch dots
     drawBagOverlay();
