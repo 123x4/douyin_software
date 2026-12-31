@@ -100,3 +100,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 023 | 2026-12-31 | [2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md](./2026-12-31_round-023_build-v3-crispy-wax-fluid-squishy.md) | 打造 v3.0《超薄蜡·脆皮捏捏工坊》：木纹台面、脆蜡连碎、Metaball 流体混色与拉丝、6 款手作、图鉴与工坊，实测并完成 3 项视觉精修 |
 | Round 024 | 2026-12-31 | [2026-12-31_round-024_add-cache-busting-query.md](./2026-12-31_round-024_add-cache-busting-query.md) | 为入口跳转页与 `game.js` 引入添加 `?v=3.0` 防缓存参数，避免 GitHub Pages / 浏览器命中旧版 v2.0 缓存 |
 | Round 025 | 2026-12-31 | [2026-12-31_round-025_explain-browser-login-isolation.md](./2026-12-31_round-025_explain-browser-login-isolation.md) | 解答内置浏览器与个人 Chrome 登录态隔离原因，说明可不解决及 2 种免装新插件的合规处理方式 |
+| Round 026 | 2026-12-31 | [2026-12-31_round-026_chrome-remote-debugging-guidance.md](./2026-12-31_round-026_chrome-remote-debugging-guidance.md) | 说明通过已安装的 Chrome DevTools 插件（`chrome://inspect/#remote-debugging` + `--autoConnect`）合规复用个人 Chrome 登录态的步骤 |
