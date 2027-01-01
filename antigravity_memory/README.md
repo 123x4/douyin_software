@@ -110,3 +110,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 033 | 2027-01-01 | [2027-01-01_round-033_wait-for-douyin-access-approval.md](./2027-01-01_round-033_wait-for-douyin-access-approval.md) | 确认用户邀请码申请问卷已提交且处于待审核开通状态，按规范停在等待开通步骤不反复轮询 |
 | Round 034 | 2027-01-01 | [2027-01-01_round-034_extract-douyin-survey-fields.md](./2027-01-01_round-034_extract-douyin-survey-fields.md) | 协助从抖音 App 调试信息中提取权限申请问卷常用字段，全程脱敏未写入仓库 |
 | Round 035 | 2027-01-01 | [2027-01-01_round-035_explain-survey-uid-format.md](./2027-01-01_round-035_explain-survey-uid-format.md) | 解答权限申请问卷中单填 UserId 与整段粘贴调试信息的判断方式（已脱敏） |
+| Round 036 | 2027-01-01 | [2027-01-01_round-036_draft-douyin-survey-pitch.md](./2027-01-01_round-036_draft-douyin-survey-pitch.md) | 为抖音小站权限申请问卷第 05–06 题撰写带在线可试玩 Demo 链接的作品介绍文案 |
