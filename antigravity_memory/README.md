@@ -109,3 +109,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 032 | 2027-01-01 | [2027-01-01_round-032_install-local-douyin-cli.md](./2027-01-01_round-032_install-local-douyin-cli.md) | 本机 Windows 安装并校验 `douyin-interact-bridge-cli 1.3.4` 与 `douyin-interact-bridge-skill 1.3.4`，发起抖音创作者中心扫码授权 |
 | Round 033 | 2027-01-01 | [2027-01-01_round-033_wait-for-douyin-access-approval.md](./2027-01-01_round-033_wait-for-douyin-access-approval.md) | 确认用户邀请码申请问卷已提交且处于待审核开通状态，按规范停在等待开通步骤不反复轮询 |
 | Round 034 | 2027-01-01 | [2027-01-01_round-034_extract-douyin-survey-fields.md](./2027-01-01_round-034_extract-douyin-survey-fields.md) | 协助从抖音 App 调试信息中提取权限申请问卷常用字段，全程脱敏未写入仓库 |
+| Round 035 | 2027-01-01 | [2027-01-01_round-035_explain-survey-uid-format.md](./2027-01-01_round-035_explain-survey-uid-format.md) | 解答权限申请问卷中单填 UserId 与整段粘贴调试信息的判断方式（已脱敏） |
