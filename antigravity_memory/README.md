@@ -105,3 +105,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 028 | 2026-12-31 | [2026-12-31_round-028_write-mcp-config-and-check-node.md](./2026-12-31_round-028_write-mcp-config-and-check-node.md) | 应用户要求写入 `chrome-devtools` MCP `--autoConnect` 配置，并核实本机尚未安装 Node.js |
 | Round 029 | 2026-12-31 | [2026-12-31_round-029_install-nodejs-lts.md](./2026-12-31_round-029_install-nodejs-lts.md) | 通过 `winget` 为本机自动安装并校验 Node.js LTS（v26.15.1），完成 Chrome DevTools MCP 运行环境准备 |
 | Round 030 | 2026-12-31 | [2026-12-31_round-030_verify-chrome-devtools-autoconnect.md](./2026-12-31_round-030_verify-chrome-devtools-autoconnect.md) | 验证 `chrome-devtools` MCP `--autoConnect` 成功直连用户桌面 Chrome，并解答远程调试开关的使用方式 |
+| Round 031 | 2027-01-01 | [2027-01-01_round-031_check-local-douyin-cli.md](./2027-01-01_round-031_check-local-douyin-cli.md) | 核查本机 Windows 尚未安装抖音小站 CLI 与 Skill，并拉取官方最新 `install.md` 确认一键安装与扫码授权步骤 |
