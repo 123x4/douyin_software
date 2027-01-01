@@ -107,3 +107,4 @@ YYYY-MM-DD_round-NNN_<简短英文主题>.md
 | Round 030 | 2026-12-31 | [2026-12-31_round-030_verify-chrome-devtools-autoconnect.md](./2026-12-31_round-030_verify-chrome-devtools-autoconnect.md) | 验证 `chrome-devtools` MCP `--autoConnect` 成功直连用户桌面 Chrome，并解答远程调试开关的使用方式 |
 | Round 031 | 2027-01-01 | [2027-01-01_round-031_check-local-douyin-cli.md](./2027-01-01_round-031_check-local-douyin-cli.md) | 核查本机 Windows 尚未安装抖音小站 CLI 与 Skill，并拉取官方最新 `install.md` 确认一键安装与扫码授权步骤 |
 | Round 032 | 2027-01-01 | [2027-01-01_round-032_install-local-douyin-cli.md](./2027-01-01_round-032_install-local-douyin-cli.md) | 本机 Windows 安装并校验 `douyin-interact-bridge-cli 1.3.4` 与 `douyin-interact-bridge-skill 1.3.4`，发起抖音创作者中心扫码授权 |
+| Round 033 | 2027-01-01 | [2027-01-01_round-033_wait-for-douyin-access-approval.md](./2027-01-01_round-033_wait-for-douyin-access-approval.md) | 确认用户邀请码申请问卷已提交且处于待审核开通状态，按规范停在等待开通步骤不反复轮询 |
